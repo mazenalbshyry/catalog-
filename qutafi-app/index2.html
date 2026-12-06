@@ -54,9 +54,78 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#475467;
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import * as A from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import * as F from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import * as R from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+// ===== طبقة توافق: تشغّل نفس كود التطبيق على Realtime Database (مجاني) بدل Firestore =====
+const colPath = s => s.length === 1 ? s[0] : `${s[0]}_${s[2]}/${s[1]}`;
+const enc = v => {
+  if (v === undefined) return undefined;
+  if (v === null) return null;
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  if (typeof v !== 'object') return v;
+  if (v.__ts) return { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 };
+  if (v.__inc !== undefined) return R.increment(v.__inc);
+  if (v instanceof Date) return { seconds: Math.floor(v.getTime() / 1000), nanoseconds: 0 };
+  if (Array.isArray(v)) return v.length ? v.map(x => { const e = enc(x); return e === undefined ? null : e; }) : '__EA__';
+  const o = {}; let n = 0;
+  for (const k in v) { const e = enc(v[k]); if (e !== undefined) { o[k] = e; n++; } }
+  return n ? o : '__EO__';
+};
+const dec = v => {
+  if (v === '__EA__') return [];
+  if (v === '__EO__') return {};
+  if (v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map(dec);
+  const o = {}; for (const k in v) o[k] = dec(v[k]); return o;
+};
+const fix = e => { if (e && !e.code && /permission/i.test(e.message || '')) e.code = 'permission-denied'; if (e && /permission_denied/i.test(e.code || '')) e.code = 'permission-denied'; return e; };
+const wrap = async p => { try { return await p; } catch (e) { throw fix(e); } };
+const snap = (id, raw, ref) => ({ id, ref, _raw: raw, exists: () => raw != null, data: () => raw == null ? undefined : dec(raw) });
+const toPatch = d => { const o = {}; for (const k in d) { const e = enc(d[k]); if (e !== undefined) o[k.replace(/\./g, '/')] = e; } return o; };
+const rref = (db, r) => R.ref(db, r.path);
+
+const F = {
+  getFirestore: app => R.getDatabase(app),
+  collection: (db, ...s) => ({ _col: true, db, path: colPath(s) }),
+  doc: (a, ...s) => {
+    if (a._col) { const id = s[0] || R.push(R.ref(a.db, a.path)).key; return { _doc: true, db: a.db, path: a.path + '/' + id, id }; }
+    const id = s[s.length - 1]; return { _doc: true, db: a, path: colPath(s.slice(0, -1)) + '/' + id, id };
+  },
+  where: (f, op, v) => ({ f, op, v }),
+  query: (col, ...c) => ({ _col: true, db: col.db, path: col.path, cons: c }),
+  serverTimestamp: () => ({ __ts: 1 }),
+  increment: n => ({ __inc: n }),
+  getDoc: async r => { const s = await wrap(R.get(rref(r.db, r))); return snap(r.id, s.val(), r); },
+  getDocs: async q => {
+    const s = await wrap(R.get(R.ref(q.db, q.path))); let docs = [];
+    s.forEach(c => { docs.push(snap(c.key, c.val(), { _doc: true, db: q.db, path: q.path + '/' + c.key, id: c.key })); });
+    (q.cons || []).forEach(c => { docs = docs.filter(d => { const x = d.data()?.[c.f]; return c.op === '==' ? x === c.v : c.op === '!=' ? x !== c.v : true; }); });
+    return { docs, size: docs.length, empty: !docs.length, forEach: f => docs.forEach(f) };
+  },
+  setDoc: (r, d) => wrap(R.set(rref(r.db, r), enc(d))),
+  addDoc: async (c, d) => { const r = F.doc(c); await wrap(R.set(rref(r.db, r), enc(d))); return r; },
+  updateDoc: (r, d) => wrap(R.update(rref(r.db, r), toPatch(d))),
+  deleteDoc: r => wrap(R.remove(rref(r.db, r))),
+  onSnapshot: (r, cb, eb) => R.onValue(rref(r.db, r), s => cb(snap(r.id, s.val(), r)), e => eb && eb(fix(e))),
+  writeBatch: db => {
+    const ops = []; const b = {
+      set: (r, d) => (ops.push(['set', r, d]), b), update: (r, d) => (ops.push(['update', r, d]), b), delete: r => (ops.push(['delete', r]), b),
+      commit: async () => { for (const [t, r, d] of ops) { if (t === 'set') await F.setDoc(r, d); else if (t === 'update') await F.updateDoc(r, d); else await F.deleteDoc(r); } }
+    }; return b;
+  },
+  runTransaction: async (db, fn) => {
+    for (let i = 0; i < 6; i++) {
+      const reads = new Map(), b = F.writeBatch(db);
+      const tx = { get: async r => { const s = await F.getDoc(r); reads.set(r.path, JSON.stringify(s._raw ?? null)); return s; }, set: (r, d) => b.set(r, d), update: (r, d) => b.update(r, d), delete: r => b.delete(r) };
+      const res = await fn(tx); let bad = false;
+      for (const [p, j] of reads) { const c = await wrap(R.get(R.ref(db, p))); if (JSON.stringify(c.val() ?? null) !== j) { bad = true; break; } }
+      if (bad) continue;
+      await b.commit(); return res;
+    }
+    throw { code: 'aborted', message: 'تعذر إتمام العملية بسبب تعارض، أعد المحاولة' };
+  }
+};
 // ================= إعدادات Firebase: عدّل هذه القيم فقط =================
-// إعدادات مشروع Firebase (مفاتيح تطبيقات الويب ليست أسراراً؛ الحماية بقواعد Firestore)
+// إعدادات مشروع Firebase (مفاتيح تطبيقات الويب ليست أسراراً؛ الحماية بقواعد Realtime Database)
 const firebaseConfig = {
   apiKey: "AIzaSyDuB10sIqz0cqOcERU78t4q5LOr4YpHKHE",
   authDomain: "my-project-1-47ff0.firebaseapp.com",
@@ -518,7 +587,7 @@ const wa = () => `https://wa.me/${(S.cfg.whatsapp || PLATFORM.whatsapp).replace(
 const withT = (p, ms = 9000) => Promise.race([p, new Promise((_, r) => setTimeout(() => r({ code: 'timeout' }), ms))]);
 function fail(e) {
   console.error(e); const c = e?.code || '';
-  const why = c === 'permission-denied' ? 'قواعد الأمان غير منشورة أو لا تسمح بالوصول. افتح Firebase ثم Firestore ثم Rules والصق ملف firestore.rules ثم Publish.' : (c === 'timeout' || c === 'unavailable' || c === 'failed-precondition') ? 'تعذر الوصول إلى قاعدة البيانات. تأكد أنك أنشأت Firestore Database (Create database) في مشروع Firebase، وأن الإنترنت يعمل.' : (e?.message || 'خطأ غير متوقع');
+  const why = c === 'permission-denied' ? 'قواعد الأمان غير منشورة أو لا تسمح بالوصول. افتح Firebase ثم Realtime Database ثم Rules والصق ملف database.rules.json ثم Publish.' : (c === 'timeout' || c === 'unavailable' || c === 'failed-precondition') ? 'تعذر الوصول إلى قاعدة البيانات. تأكد أنك أنشأت Realtime Database (Create Database) في مشروع Firebase، وأن الإنترنت يعمل.' : (e?.message || 'خطأ غير متوقع');
   screen('lk', '#FEF3F2', '#B42318', 'تعذر تحميل حسابك', esc(why), `<button class="btn" id="rt">إعادة المحاولة</button>`);
   q('#rt').onclick = () => start(auth.currentUser);
 }
