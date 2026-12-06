@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isAdmin() { return signed() && exists(/databases/$(database)/documents/platformAdmins/$(me())); }
+    function orgPath(o) { return /databases/$(database)/documents/organizations/$(o); }
+    function memPath(o) { return /databases/$(database)/documents/organizations/$(o)/members/$(me()); }
+    function hasMem(o) { return signed() && exists(memPath(o)); }
+    function mem(o) { return get(memPath(o)).data; }
+    function orgActive(o) { return get(orgPath(o)).data.status == 'active'; }
+    function active(o) { return hasMem(o) && mem(o).status == 'active' && orgActive(o); }
+    function staff(o) { return active(o) && mem(o).role in ['owner', 'accountant']; }
+    function owner(o) { return active(o) && mem(o).role == 'owner'; }
+    function sec(o, s) { return staff(o) && (mem(o).role == 'owner' || !(s in mem(o).get('hidden', []))); }
+
+    match /platform/{d} { allow read: if signed(); allow write: if isAdmin(); }
+    match /platformAdmins/{u} { allow get: if signed() && u == me(); }
+    match /users/{u} { allow read, write: if signed() && u == me(); }
+    match /orgCodes/{c} {
+      allow get: if signed();
+      allow create: if signed() && !exists(/databases/$(database)/documents/orgCodes/$(c))
+        && getAfter(orgPath(request.resource.data.orgId)).data.ownerUid == me();
+    }
+
+    match /organizations/{o} {
+      allow read: if isAdmin() || hasMem(o) || (signed() && resource.data.ownerUid == me());
+      allow create: if signed() && request.resource.data.ownerUid == me() && request.resource.data.status == 'pending'
+        && request.resource.data.verified == false && request.resource.data.limits.accountant == 0 && request.resource.data.limits.driver == 0
+        && request.resource.data.used.accountant == 0 && request.resource.data.used.driver == 0;
+      allow update: if isAdmin()
+        || (owner(o) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'address', 'brand', 'used'])
+            && request.resource.data.used.accountant <= resource.data.limits.accountant
+            && request.resource.data.used.driver <= resource.data.limits.driver);
+
+      match /members/{u} {
+        allow read: if u == me() || staff(o);
+        allow create: if signed() && u == me() && (
+            (request.resource.data.status == 'requested' && request.resource.data.role == '' && request.resource.data.userId == me())
+            || (getAfter(orgPath(o)).data.ownerUid == me() && request.resource.data.role == 'owner' && request.resource.data.status == 'active'));
+        allow update: if owner(o) && u != me() && request.resource.data.role in ['', 'accountant', 'driver']
+            && request.resource.data.userId == resource.data.userId;
+      }
+      match /settings/{d} { allow read: if staff(o); allow write: if owner(o); }
+      match /customers/{d} { allow read: if staff(o); allow write: if sec(o, 'customers'); }
+      match /products/{d} { allow read: if staff(o); allow write: if sec(o, 'inventory'); }
+      match /suppliers/{d} { allow read: if staff(o); allow write: if sec(o, 'purchases'); }
+      match /costCenters/{d} { allow read: if staff(o); allow write: if sec(o, 'finance'); }
+      match /expenses/{d} { allow read, write: if sec(o, 'finance'); }
+      match /receipts/{d} { allow read, write: if sec(o, 'finance') || sec(o, 'sales'); }
+      match /vehicles/{d} { allow read, write: if sec(o, 'staff'); }
+      match /withdrawals/{d} { allow read: if sec(o, 'staff') || (active(o) && resource.data.driverUid == me()); allow write: if sec(o, 'staff'); }
+      match /violations/{d} { allow read: if sec(o, 'staff') || (active(o) && resource.data.driverUid == me()); allow write: if sec(o, 'staff'); }
+      match /driverReports/{d} {
+        allow read: if sec(o, 'staff') || (active(o) && resource.data.driverUid == me());
+        allow create: if active(o) && mem(o).role == 'driver' && request.resource.data.driverUid == me();
+        allow update: if (active(o) && mem(o).role == 'driver' && resource.data.driverUid == me() && resource.data.status in ['draft', 'returned']) || sec(o, 'staff');
+      }
+      match /docs/{d} {
+        allow read: if sec(o, resource.data.type == 'purchase' ? 'purchases' : 'sales') || (active(o) && resource.data.get('driverUid', '') == me());
+        allow create: if sec(o, request.resource.data.type == 'purchase' ? 'purchases' : 'sales') && request.resource.data.createdBy == me();
+        allow update: if sec(o, resource.data.type == 'purchase' ? 'purchases' : 'sales') && (resource.data.status == 'draft'
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelReason', 'cancelledAt', 'paid', 'paymentStatus']));
+        allow delete: if sec(o, resource.data.type == 'purchase' ? 'purchases' : 'sales') && resource.data.status == 'draft';
+      }
+      match /counters/{c} {
+        allow read: if staff(o);
+        allow create: if staff(o) && request.resource.data.last == 1;
+        allow update: if staff(o) && request.resource.data.last == resource.data.last + 1;
+      }
+    }
+  }
+}
