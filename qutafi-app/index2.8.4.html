@@ -1038,12 +1038,13 @@ function custStatement(ctx, party, id, data) {
   const my = data.docs.filter(d => d.partyId === id && inR(d)); const invs = my.filter(d => d.type === 'invoice').sort((a, b) => b.date.localeCompare(a.date)), qts = my.filter(d => d.type === 'quote').sort((a, b) => b.date.localeCompare(a.date)); const rcs = data.rec.filter(r => r.customerId === id && inR(r)).sort((a, b) => b.date.localeCompare(a.date));
   const bal = R.bal; const lbl = bal > 0.005 ? 'عليه (لنا)' : bal < -0.005 ? 'له (رصيد دائن)' : 'مسدد';
   ctx.c.innerHTML = head('العملاء', 'كشف حساب: ' + esc(party?.name), `<button class="btn" id="pt">${ic('pr')} طباعة تقرير شامل</button>`) + `<div class="row no-print" style="margin-bottom:12px"><label class="f" style="max-width:180px">من<input type="date" id="cf" value="${st.f}"></label><label class="f" style="max-width:180px">إلى<input type="date" id="ct" value="${st.t}"></label></div><div class="g g3" style="margin-bottom:14px"><div class="card"><small class="mu">إجمالي المبيعات (مدين)</small><b style="font-size:22px;display:block">${money(R.dr)}</b></div><div class="card"><small class="mu">المسدد والمرتجع (دائن)</small><b style="font-size:22px;display:block">${money(R.cr)}</b></div><div class="card"><small class="mu">الرصيد — ${lbl}</small><b style="font-size:22px;display:block;color:${bal > 0.005 ? 'var(--bad)' : 'var(--ok)'}">${money(Math.abs(bal))}</b></div></div>
-  <div class="card tw"><h3>الحركات</h3><table><tr><th>التاريخ</th><th>البيان</th><th>الموظف</th><th>مركز التكلفة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr>${R.open ? `<tr><td colspan=6>رصيد سابق</td><td><b>${money(R.open)}</b></td></tr>` : ''}${R.lines.map(l => `<tr><td>${esc(l.date)}</td><td>${l.href ? `<a href="${l.href}">${esc(l.desc)}</a>` : esc(l.desc)}</td><td>${esc(l.by)}</td><td>${esc(l.cc)}</td><td>${l.dr ? money(l.dr) : ''}</td><td>${l.cr ? money(l.cr) : ''}</td><td><b>${money(l.bal)}</b></td></tr>`).join('') || '<tr><td colspan=7 class="mu">لا توجد حركات</td></tr>'}</table></div>
+  <div class="row no-print" id="dsp-cs" style="margin-bottom:12px"></div><div class="card tw"><h3>الحركات</h3><table><tr><th>التاريخ</th><th>البيان</th><th>الموظف</th><th>مركز التكلفة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr>${R.open ? `<tr><td colspan=6>رصيد سابق</td><td><b>${money(R.open)}</b></td></tr>` : ''}${R.lines.map(l => `<tr><td>${esc(l.date)}</td><td>${l.href ? `<a href="${l.href}">${esc(l.desc)}</a>` : esc(l.desc)}</td><td>${esc(l.by)}</td><td>${esc(l.cc)}</td><td>${l.dr ? money(l.dr) : ''}</td><td>${l.cr ? money(l.cr) : ''}</td><td><b>${money(l.bal)}</b></td></tr>`).join('') || '<tr><td colspan=7 class="mu">لا توجد حركات</td></tr>'}</table></div>
   <div class="card tw"><h3>الفواتير (${invs.length})</h3><table><tr><th>الرقم</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th></tr>${invs.map(d => `<tr><td><a href="#/doc/${d.id}">${esc(d.number || 'مسودة')}</a></td><td>${esc(d.date)}</td><td>${money(d.total)}</td><td>${d.status === 'draft' ? badge('مسودة', 'pw') : d.status === 'void' ? badge('ملغي', 'pd') : payBadge(d)}</td></tr>`).join('') || '<tr><td colspan=4 class="mu">لا توجد فواتير</td></tr>'}</table></div>
   <div class="card tw"><h3>عروض الأسعار (${qts.length})</h3><table><tr><th>الرقم</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th></tr>${qts.map(d => `<tr><td><a href="#/doc/${d.id}">${esc(d.number || 'مسودة')}</a></td><td>${esc(d.date)}</td><td>${money(d.total)}</td><td>${badge(d.status === 'draft' ? 'مسودة' : d.status === 'void' ? 'ملغي' : d.convertedTo ? 'حُوّل لفاتورة' : 'لم يُحوَّل')}</td></tr>`).join('') || '<tr><td colspan=4 class="mu">لا توجد عروض</td></tr>'}</table></div>
   <div class="card tw"><h3>سندات القبض (${rcs.length})</h3><table><tr><th>الرقم</th><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>على</th></tr>${rcs.map(r => `<tr><td>${esc(r.number)}</td><td>${esc(r.date)}</td><td>${money(r.amount)}</td><td>${esc(r.method)}</td><td>${esc(r.invoiceNumber || 'على الحساب')}</td></tr>`).join('') || '<tr><td colspan=5 class="mu">لا توجد سندات</td></tr>'}</table></div>`;
+  (() => { const DSP = __r('dispatch'); ctx._dspSum = []; DSP.history(S, { customerId: id, customerName: party?.name, done: true }).then(L0 => { const L = L0.filter(o => (!st.f || o.day >= st.f) && o.day <= st.t); const box = q('#dsp-cs'); if (!box || !L.length) return; const ok = L.filter(o => o.status === 'done'), bad = L.filter(o => o.status === 'failed'); ctx._dspSum = [...(ok.length ? [['طلبات وصلت', String(ok.length)]] : []), ...(bad.length ? [['طلبات متعثّرة', String(bad.length)]] : [])]; box.innerHTML = (ok.length ? `<button type="button" class="btn b2" data-dk="ok">${ic('tr', 16)} طلبات وصلت (${ok.length})</button>` : '') + (bad.length ? `<button type="button" class="btn b2" data-dk="bad" style="color:var(--bad)">${ic('tr', 16)} طلبات متعثّرة (${bad.length})</button>` : ''); box.onclick = e => { const b = e.target.closest('[data-dk]'); if (!b) return; const isOk = b.dataset.dk === 'ok'; DSP.ordersView(S, (isOk ? 'الطلبات التي وصلت — ' : 'الطلبات المتعثّرة — ') + (party?.name || ''), isOk ? ok : bad, [['العميل', party?.name], ['الفترة', (st.f || 'البداية') + ' ← ' + st.t]]); }; }).catch(e => console.warn(e)); })();
   q('#cf').onchange = e => { st.f = e.target.value; ctx.draw(); }; q('#ct').onchange = e => { st.t = e.target.value || today(); ctx.draw(); };
-  q('#pt').onclick = () => PR.printSheet(S, PR.tableSpec({ title: 'كشف حساب عميل شامل', titleEn: 'STATEMENT OF ACCOUNT', boxes: [{ t: 'العميل', te: 'Customer', rows: [['الاسم', party?.name], ['الجوال', party?.phone], ['الرقم الضريبي', party?.taxNo]] }, { t: 'الفترة', te: 'Period', rows: [['من', st.f || 'البداية'], ['إلى', st.t], ['إجمالي الفواتير', String(invs.filter(d => d.status === 'issued').length)], ['عروض الأسعار', String(qts.length)], ['سندات القبض', String(rcs.filter(r => r.status !== 'void').length)]] }], heads: ['التاريخ', 'البيان', 'الموظف', 'مركز التكلفة', 'مدين', 'دائن', 'الرصيد'], num: [4, 5, 6], rows: [...(R.open ? [['', 'رصيد سابق', '', '', '', '', money(R.open)]] : []), ...R.lines.map(l => [l.date, l.desc, l.by, l.cc, l.dr ? money(l.dr) : '', l.cr ? money(l.cr) : '', money(l.bal)])], totals: [['إجمالي المدين', money(R.dr)], ['إجمالي الدائن', money(R.cr)], ['المتبقي — ' + lbl, money(Math.abs(bal)) + ' ' + cur(S), 'grand']] }));
+  q('#pt').onclick = () => PR.printSheet(S, PR.tableSpec({ title: 'كشف حساب عميل شامل', titleEn: 'STATEMENT OF ACCOUNT', boxes: [{ t: 'العميل', te: 'Customer', rows: [['الاسم', party?.name], ['الجوال', party?.phone], ['الرقم الضريبي', party?.taxNo]] }, { t: 'الفترة', te: 'Period', rows: [['من', st.f || 'البداية'], ['إلى', st.t], ['إجمالي الفواتير', String(invs.filter(d => d.status === 'issued').length)], ['عروض الأسعار', String(qts.length)], ['سندات القبض', String(rcs.filter(r => r.status !== 'void').length)], ...(ctx._dspSum || [])] }], heads: ['التاريخ', 'البيان', 'الموظف', 'مركز التكلفة', 'مدين', 'دائن', 'الرصيد'], num: [4, 5, 6], rows: [...(R.open ? [['', 'رصيد سابق', '', '', '', '', money(R.open)]] : []), ...R.lines.map(l => [l.date, l.desc, l.by, l.cc, l.dr ? money(l.dr) : '', l.cr ? money(l.cr) : '', money(l.bal)])], totals: [['إجمالي المدين', money(R.dr)], ['إجمالي الدائن', money(R.cr)], ['المتبقي — ' + lbl, money(Math.abs(bal)) + ' ' + cur(S), 'grand']] }));
 }
 
 return {list, editor, releaseReceipt, receipts, statement, custLines};
@@ -1051,7 +1052,7 @@ return {list, editor, releaseReceipt, receipts, statement, custLines};
 __defs['dispatch'] = () => {
 // ===== 2.8.4: طلبات السائقين (مشاركة فورية + قبول + تقرير يومي) =====
 const { db, R } = __r('firebase');
-const { q, qa, esc, ic, toast, modal, confirmBox, badge } = __r('ui');
+const { q, qa, esc, ic, toast, modal, confirmBox, badge, money } = __r('ui');
 const { all, logAct, D } = __r('data');
 const F = __r('firebase').F;
 const PR = __r('print');
@@ -1069,24 +1070,50 @@ const stLabel = o => { const n = o.driverName || ''; return o.status === 'accept
 const RSN = ['العميل لا يرد', 'الموقع غير صحيح', 'رفض الاستلام', 'العميل غير موجود', 'تأجيل من العميل', 'عطل في المركبة'];
 const base = (S, day) => `organizations_dispatches/${S.orgId}/${day}`;
 const ref = (S, day, id) => R.ref(db, id ? `${base(S, day)}/${id}` : base(S, day));
-function listen(S, days, cb, onErr) {
-  const data = {}; const offs = days.map(day => R.onValue(ref(S, day), s => {
-    data[day] = s.val() || {}; const list = [];
-    for (const d in data) for (const id in data[d]) { const o = data[d][id]; if (o && typeof o === 'object') list.push({ ...o, id, day: d }); }
-    list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); cb(list, Object.keys(data).length === days.length);
-  }, e => { console.warn('dispatch', e); onErr && onErr(e); }));
+const isStaff = S => ['owner', 'accountant'].includes(S.member?.role);
+const dRef = (S, day, id) => R.ref(db, `organizations_dispatchDetails/${S.orgId}/${day}${id ? '/' + id : ''}`);
+const num = v => Number(v) || 0; const sm = (a, f) => a.reduce((t, x) => t + num(f(x)), 0); const r2 = v => Math.round((num(v) + Number.EPSILON) * 100) / 100;
+// قراءة لحظية: الطلب (الحالة والأوقات) + بياناته الحساسة (العميل/الموقع) للمحاسب والمالك فقط
+function listen(S, days, cb, onErr, withDet) {
+  const main = {}, det = {}; const offs = [];
+  const emit = () => {
+    if (Object.keys(main).length < days.length || (withDet && Object.keys(det).length < days.length)) return;
+    const list = []; for (const d in main) for (const id in main[d]) { const o = main[d][id]; if (o && typeof o === 'object') list.push({ ...o, ...(det[d] && det[d][id] || {}), id, day: d }); }
+    list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); cb(list, true);
+  };
+  days.forEach(day => {
+    offs.push(R.onValue(ref(S, day), s => { main[day] = s.val() || {}; emit(); }, e => { console.warn('dispatch', e); onErr && onErr(e); }));
+    if (withDet) offs.push(R.onValue(dRef(S, day), s => { det[day] = s.val() || {}; emit(); }, e => { console.warn('dispatchDetails', e); det[day] = {}; emit(); onErr && onErr(e); }));
+  });
   return () => offs.forEach(f => { try { f(); } catch { } });
 }
 async function create(S, o) {
   const day = today(), r = R.push(ref(S, day));
-  const rec = { customerId: o.customerId || '', customerName: o.customerName, placeName: o.placeName || '', url: o.url || '', guard: o.guard || '', notes: o.notes || '', status: 'open', date: day, createdAt: Date.now(), createdBy: S.user.uid, createdByName: S.member?.name || '', driverUid: '', driverName: '', acceptedAt: 0, doneAt: 0, reason: '' };
-  await R.set(r, rec); return { id: r.key, day, ...rec };
+  const dtl = { customerId: o.customerId || '', customerName: o.customerName, placeName: o.placeName || '', url: o.url || '', guard: o.guard || '', notes: o.notes || '' };
+  const rec = { status: 'open', date: day, createdAt: Date.now(), createdBy: S.user.uid, createdByName: S.member?.name || '', driverUid: '', driverName: '', acceptedAt: 0, doneAt: 0, reason: '' };
+  await R.set(dRef(S, day, r.key), dtl);   // البيانات أولاً ثم الطلب
+  await R.set(r, rec); return { id: r.key, day, ...rec, ...dtl };
 }
 async function accept(S, o) {
   const res = await R.runTransaction(ref(S, o.day, o.id), v => { if (v === null) return v; if (v.status !== 'open') return; return { ...v, status: 'accepted', driverUid: S.user.uid, driverName: S.member?.name || '', acceptedAt: Date.now() }; });
   return !!res.committed && res.snapshot.val()?.driverUid === S.user.uid;
 }
 const patch = (S, o, p) => R.update(ref(S, o.day, o.id), p);
+// بيانات الطلب الحساسة: تُقرأ للسائق فقط بعد قبوله (تحميها قواعد Firebase)
+const detCache = {};
+async function getDet(S, o) { const k = o.day + '|' + o.id; if (detCache[k]) return detCache[k]; try { const s = await R.get(dRef(S, o.day, o.id)); const v = s.val(); if (v) detCache[k] = v; return v || {}; } catch (e) { console.warn(e); return {}; } }
+async function getPhoto(S, pid) { try { const d = await F.getDoc(F.doc(F.collection(db, 'organizations', S.orgId, 'driverPhotos'), pid)); return d.exists() ? d.data().data : null; } catch { return null; } }
+function showPhoto(S, pid) { const m = modal({ title: 'صورة السند', body: '<div class="mu" data-pb>جارٍ التحميل…</div>' }); getPhoto(S, pid).then(d => { const b = q('[data-pb]', m.ov); if (!b) return; if (!d) { b.textContent = 'تعذر تحميل الصورة'; return; } const im = new Image(); im.src = d; im.alt = ''; im.style.cssText = 'max-width:100%;border-radius:12px;display:block;margin:auto'; b.replaceWith(im); }); }
+// سجل الطلبات (للمحاسب كل الطلبات + بياناتها، وللسائق طلباته فقط)
+async function history(S, f = {}) {
+  const staff = isStaff(S); const t = (await R.get(R.ref(db, `organizations_dispatches/${S.orgId}`))).val() || {}; let list = [];
+  for (const day in t) { if (f.month && !day.startsWith(f.month)) continue; if (f.from && day < f.from) continue; if (f.to && day > f.to) continue;
+    for (const id in t[day]) { const o = t[day][id]; if (!o || typeof o !== 'object') continue; if (f.driverUid && o.driverUid !== f.driverUid) continue; if (f.done && o.status !== 'done' && o.status !== 'failed') continue; list.push({ ...o, id, day }); } }
+  if (staff) { let dt = {}; try { dt = (await R.get(R.ref(db, `organizations_dispatchDetails/${S.orgId}`))).val() || {}; } catch (e) { console.warn(e); } list = list.map(o => ({ ...o, ...(dt[o.day] && dt[o.day][o.id] || {}) })); }
+  else { list = list.filter(o => o.driverUid === S.user.uid); await Promise.all(list.map(async o => Object.assign(o, await getDet(S, o)))); }
+  if (f.customerId || f.customerName) list = list.filter(o => (f.customerId && o.customerId === f.customerId) || (f.customerName && o.customerName === f.customerName));
+  return list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
 let ac; function beep() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume && ac.resume(); const o = ac.createOscillator(), g = ac.createGain(); o.connect(g); g.connect(ac.destination); o.frequency.value = 880; g.gain.setValueAtTime(.001, ac.currentTime); g.gain.exponentialRampToValueAtTime(.3, ac.currentTime + .03); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + .6); o.start(); o.stop(ac.currentTime + .6); } catch { } try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch { } }
 const hd = (cr, t, a = '') => `<div class="hd"><div class="fx"><div class="cr">${cr}</div><h1>${t}</h1></div>${a}</div>`;
 
@@ -1145,47 +1172,100 @@ async function compose(S, ctx, pre = {}) {
 // ---------- صفحات المحاسب: قائمة الطلبات + التقرير اليومي
 let view = null; const stopView = () => { if (view) { view.unsub && view.unsub(); view = null; } };
 const stats = l => { const c = { open: 0, accepted: 0, done: 0, failed: 0, cancelled: 0 }; l.forEach(o => { c[o.status] = (c[o.status] || 0) + 1; }); return c; };
+const colorSt = o => (ST[o.status] || [])[1] || '';
+const cashOf = o => o.status === 'done' && o.collected ? num(o.amount) : 0;
+const cashTxt = o => o.status !== 'done' ? '—' : (o.collected ? money(cashOf(o)) : 'لم يستلم مبلغاً');
+const typeTxt = o => o.status === 'done' ? 'توصيل مكتمل' : o.status === 'failed' ? 'متعثّر' : (ST[o.status] || ['—'])[0];
+const endTxt = o => o.status === 'done' || o.status === 'failed' ? hm(o.doneAt) : '—';
+const findSlip = async (S, no) => { try { return (await all(S, 'docs')).find(d => d.type === 'delivery' && d.number === no) || null; } catch { return null; } };
+// طباعة: جدول عمليات (يُستخدم للتقرير اليومي ولكشف العميل)
+function ordersSpec(S, x) {
+  const l = x.list, ok = l.filter(o => o.status === 'done'), bad = l.filter(o => o.status === 'failed');
+  const rows = l.map((o, i) => [String(i + 1), o.day, o.customerName || '—', o.placeName || '—', o.driverName || '—', hm(o.createdAt), hm(o.acceptedAt), endTxt(o), o.receiptNo || '—', cashTxt(o), typeTxt(o) + (o.reason ? ' — ' + o.reason : '')]);
+  const spec = PR.tableSpec({ title: x.title, titleEn: x.titleEn || 'DELIVERY REPORT', date: x.date, boxes: [{ t: 'البيانات', te: 'Info', rows: x.info || [] }, { t: 'الملخص', te: 'Summary', rows: [['إجمالي العمليات', String(l.length)], ['وصلت', String(ok.length)], ['متعثّرة', String(bad.length)], ['المبالغ المستلمة', money(sm(l, cashOf))]] }, ...(x.boxes || [])],
+    heads: ['#', 'التاريخ', 'العميل', 'المكان', 'السائق', 'الإرسال', 'القبول', 'التسليم', 'رقم السند', 'المبلغ المستلم', 'الحالة'], rows, num: [0, 5, 6, 7], widths: ['3%', '8%', '14%', '12%', '11%', '6%', '6%', '6%', '11%', '11%', '12%'],
+    totals: [['عدد الطلبات الموصّلة', String(ok.length)], ['إجمالي المبالغ المستلمة', money(sm(l, cashOf)), 'grand']], signs: x.signs });
+  spec.wide = true; return spec;
+}
+// طباعة تفاصيل طلبية واحدة
+function orderSpec(S, o) {
+  const kv = [['رقم السند', o.receiptNo || '—'], ['استلام مبلغ', o.status === 'done' ? (o.collected ? 'نعم — ' + money(cashOf(o)) : 'لا') : '—'], ['ملاحظات المحاسب', o.notes], ['سبب التعثّر', o.reason], ['ملاحظة السائق', o.doneNote], ['رابط الموقع', o.url]].filter(r => r[1]);
+  return PR.tableSpec({ title: 'تفاصيل طلب توصيل', titleEn: 'DELIVERY ORDER', date: o.day,
+    boxes: [{ t: 'الطلب', te: 'Order', rows: [['العميل', o.customerName], ['المكان', o.placeName], ['التاريخ', o.day], ['الحالة', typeTxt(o)]] }, { t: 'التنفيذ', te: 'Execution', rows: [['السائق', o.driverName], ['وقت الإرسال', hm(o.createdAt)], ['وقت القبول', hm(o.acceptedAt)], ['وقت التسليم', endTxt(o)]] }],
+    heads: ['البند', 'التفاصيل'], rows: kv, widths: ['25%', 'auto'], totals: [['الحالة', typeTxt(o), 'grand']], signs: ['السائق', 'المحاسب'] });
+}
+async function orderModal(S, o) {
+  const slip = o.receiptNo ? await findSlip(S, o.receiptNo) : null;
+  const kv = (k, v) => v || v === 0 ? `<div class="kv"><span>${k}</span><b>${esc(String(v))}</b></div>` : '';
+  const m = modal({ title: 'تفاصيل الطلب — ' + (o.customerName || ''), wide: true, body: `${kv('العميل', o.customerName)}${kv('المكان', o.placeName)}${kv('التاريخ', o.day)}${kv('الحالة', typeTxt(o))}${kv('السائق', o.driverName)}${kv('وقت الإرسال', hm(o.createdAt))}${kv('وقت القبول', o.acceptedAt ? hm(o.acceptedAt) : '')}${kv('وقت التسليم', o.doneAt ? hm(o.doneAt) : '')}${kv('رقم السند', o.receiptNo)}${o.status === 'done' ? kv('المبلغ المستلم', cashTxt(o)) : ''}${kv('سبب التعثّر', o.reason)}${kv('ملاحظة السائق', o.doneNote)}${kv('ملاحظاتك للسائق', o.notes)}${slip ? `<div class="kv"><span>سند التسليم المرتبط</span><b><a href="#/doc/${esc(slip.id)}">${esc(slip.number)}</a> — ${esc(slip.partyName || '')}${slip.total != null ? ' — ' + money(slip.total) : ''}</b></div>` : (o.receiptNo ? '<div class="mu sm" style="margin-top:6px">لا يوجد سند تسليم بهذا الرقم في النظام (قد يكون سنداً ورقياً).</div>' : '')}<div class="row" style="margin-top:14px">${o.receiptPhotoId ? '<button type="button" class="btn b2" data-ph>عرض صورة السند</button>' : ''}<button type="button" class="btn" data-pr>${ic('pr')} طباعة التفاصيل</button></div>`,
+    onMount: ov => { const p = q('[data-ph]', ov); if (p) p.onclick = () => showPhoto(S, o.receiptPhotoId); q('[data-pr]', ov).onclick = () => PR.printSheet(S, orderSpec(S, o)); } });
+  return m;
+}
+// نافذة منبثقة بقائمة عمليات (كشف العميل): طباعة الكل أو طباعة طلبية محددة
+function ordersView(S, title, list, info = []) {
+  modal({ title, wide: true, body: `<div class="row no-print" style="margin-bottom:10px"><span class="fx mu sm">${list.length} عملية</span><button type="button" class="btn" data-pa>${ic('pr')} طباعة العمليات</button></div><div class="card tw"><table><tr><th>التاريخ</th><th>النوع</th><th>المكان</th><th>السائق</th><th>القبول</th><th>التسليم</th><th>السند</th><th>المبلغ المستلم</th><th></th></tr>${list.map((o, i) => `<tr><td>${esc(o.day)}</td><td>${badge(typeTxt(o), colorSt(o))}${o.reason ? `<div class="sm" style="color:var(--bad)">${esc(o.reason)}</div>` : ''}</td><td>${esc(o.placeName || '—')}</td><td>${esc(o.driverName || '—')}</td><td>${hm(o.acceptedAt)}</td><td>${endTxt(o)}</td><td>${esc(o.receiptNo || '—')}</td><td>${cashTxt(o)}</td><td><div class="row"><button type="button" class="btn b2 bs" data-v="${i}">تفاصيل</button><button type="button" class="btn b2 bs" data-p="${i}" title="طباعة هذه الطلبية">${ic('pr', 14)}</button></div></td></tr>`).join('')}</table></div>`,
+    onMount: ov => { q('[data-pa]', ov).onclick = () => PR.printSheet(S, ordersSpec(S, { title, titleEn: 'DELIVERY OPERATIONS', date: today(), info, list })); ov.addEventListener('click', e => { const v = e.target.closest('[data-v]'), p = e.target.closest('[data-p]'); if (v) orderModal(S, list[+v.dataset.v]); if (p) PR.printSheet(S, orderSpec(S, list[+p.dataset.p])); }); } });
+}
+// كشف حساب موظف/سائق شامل: الطلبات + السحوبات + المخالفات + المبالغ المستلمة + الراتب والمتبقي
+async function driverStatement(S, a) {
+  const { m, month } = a; let L = []; try { L = await history(S, { month, driverUid: m.id, done: true }); } catch (e) { console.warn(e); }
+  const manual = (a.R || []).flatMap(r => (r.orders || []).filter(o => !o.dispatchId).map(o => ({ ...o, date: r.date })));
+  const dOk = L.filter(o => o.status === 'done'), dBad = L.filter(o => o.status === 'failed'), mOk = manual.filter(o => o.status !== 'failed'), mBad = manual.filter(o => o.status === 'failed');
+  const salary = num(a.salary), W = a.W || [], V = a.V || [], P = a.P || [], ex = a.ex || [];
+  const w = sm(W, x => x.amount), v = sm(V, x => x.amount), paid = sm(P, x => x.amount), exT = sm(ex, x => x.amount), net = r2(salary - w - v), rem = r2(net - paid), cash = r2(sm(dOk, cashOf) + sm(mOk, o => o.cash));
+  const rows = [
+    ...L.map(o => [o.day, o.status === 'done' ? 'توصيل' : 'تعثّر', `${o.customerName || '—'}${o.placeName ? ' — ' + o.placeName : ''} | سند: ${o.receiptNo || '—'} | قبول ${hm(o.acceptedAt)} · ${o.status === 'done' ? 'تسليم' : 'إنهاء'} ${hm(o.doneAt)}${o.reason ? ' | ' + o.reason : ''}`, cashOf(o) ? money(cashOf(o)) : '', '']),
+    ...manual.map(o => [o.date, o.status === 'failed' ? 'تعثّر' : 'توصيل (تقرير)', `سند: ${o.no || '—'}${o.reason ? ' | ' + o.reason : ''}`, o.status !== 'failed' && num(o.cash) ? money(o.cash) : '', '']),
+    ...W.map(x => [x.date, 'سحب', x.reason || '', '', money(x.amount)]), ...V.map(x => [x.date, 'مخالفة', x.kind || x.notes || '', '', money(x.amount)]),
+    ...ex.map(x => [x.date, 'مصروف ' + (x.type || ''), x.note || '', '', money(x.amount)]), ...P.map(x => [x.date, 'دفعة راتب', x.method === 'half' ? 'نصف الراتب' : '', '', money(x.amount)])
+  ].sort((x, y) => String(x[0]).localeCompare(String(y[0])));
+  return PR.tableSpec({ title: a.title || 'كشف حساب موظف', titleEn: 'EMPLOYEE STATEMENT',
+    boxes: [{ t: 'الموظف', te: 'Employee', rows: [['الاسم', m.name], ['الوظيفة', a.roleLabel], ['الجوال', m.phone], ['رقم السيارة', m.plate], ['الراتب الشهري', money(salary)]] }, { t: 'ملخص ' + (a.monthLabel || month), te: 'Summary', rows: [['طلبات وصلت', String(dOk.length + mOk.length)], ['طلبات متعثّرة', String(dBad.length + mBad.length)], ['النقد المستلم من العملاء', money(cash)], ['المتبقي من الراتب', money(rem)]] }],
+    heads: ['التاريخ', 'النوع', 'التفاصيل', 'نقد مستلم', 'المبلغ'], num: [3, 4], widths: ['11%', '12%', 'auto', '13%', '13%'], rows,
+    totals: [['الراتب الأساسي', money(salary)], ['إجمالي السحوبات', money(w)], ['إجمالي المخالفات', money(v)], ['الصافي المستحق', money(net)], ['المدفوع من الراتب', money(paid)], ['مصروفات السائق (للعلم)', money(exT)], ['النقد المستلم من العملاء (للعلم فقط)', money(cash)], ['المتبقي من الراتب', money(rem), 'grand']], signs: ['توقيع الموظف', 'المحاسب'] });
+}
+const flt = v => v.drv ? v.list.filter(o => o.driverUid === v.drv) : v.list;
 function page(ctx, S, kind) {
-  stopView(); const v = view = { day: today(), list: [] };
-  ctx.c.innerHTML = (kind === 'list' ? hd('الموظفون', 'طلبات السائقين', `<button class="btn" id="dsp-new">${svg('pl', 16)} طلب جديد للسائقين</button>`) : hd('التقارير', 'التقرير اليومي للطلبات', `<button class="btn b2" id="rp-sh">${svg('share', 16)} مشاركة</button><button class="btn" id="rp-pr">${ic('pr')} طباعة كشف الحساب / PDF</button>`))
-    + `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn b2 bs" data-dd="-1">→ السابق</button><input type="date" id="dsp-d" value="${v.day}" style="max-width:170px"><button class="btn b2 bs" data-dd="1">التالي ←</button><button class="btn b2 bs" data-dd="0">اليوم</button></div><div id="dsp-box"><div class="mu">جارٍ التحميل…</div></div>`;
-  const start = () => { v.unsub && v.unsub(); v.unsub = listen(S, [v.day], l => { if (view !== v || !q('#dsp-box')) { stopView(); return; } v.list = l; kind === 'list' ? drawList(v, S, ctx) : drawReport(v, S); }, e => { const b = q('#dsp-box'); if (b) b.innerHTML = '<div class="err">تعذر تحميل الطلبات. تأكد من نشر قواعد الأمان الخاصة بالإصدار 2.8.4 (ملف database.rules.dispatch.json).</div>'; }); };
+  stopView(); const v = view = { day: today(), list: [], drv: '' };
+  ctx.c.innerHTML = (kind === 'list' ? hd('الموظفون', 'طلبات السائقين', `<button class="btn" id="dsp-new">${svg('pl', 16)} طلب جديد للسائقين</button>`) : hd('التقارير', 'التقرير اليومي للطلبات', `<button class="btn b2" id="rp-sh">${svg('share', 16)} مشاركة</button><button class="btn" id="rp-pr">${ic('pr')} طباعة التقرير / PDF</button>`))
+    + `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn b2 bs" data-dd="-1">→ السابق</button><input type="date" id="dsp-d" value="${v.day}" style="max-width:170px"><button class="btn b2 bs" data-dd="1">التالي ←</button><button class="btn b2 bs" data-dd="0">اليوم</button>${kind === 'report' ? '<select id="rp-dr" style="max-width:220px"></select>' : ''}</div><div id="dsp-box"><div class="mu">جارٍ التحميل…</div></div>`;
+  const start = () => { v.unsub && v.unsub(); v.unsub = listen(S, [v.day], l => { if (view !== v || !q('#dsp-box')) { stopView(); return; } v.list = l; kind === 'list' ? drawList(v, S, ctx) : drawReport(v, S); }, e => { const b = q('#dsp-box'); if (b && !v.list.length) b.innerHTML = '<div class="err">تعذر تحميل الطلبات. تأكد من نشر قواعد الأمان الجديدة (ملف database.rules.dispatch.json).</div>'; }, true); };
   qa('[data-dd]').forEach(b => b.onclick = () => { v.day = b.dataset.dd === '0' ? today() : addDays(v.day, +b.dataset.dd); q('#dsp-d').value = v.day; start(); });
   q('#dsp-d').onchange = e => { if (e.target.value) { v.day = e.target.value; start(); } };
-  if (kind === 'list') q('#dsp-new').onclick = () => compose(S, ctx); else { q('#rp-pr').onclick = () => printReport(v, S); q('#rp-sh').onclick = () => shareReport(v, S); }
+  if (kind === 'list') q('#dsp-new').onclick = () => compose(S, ctx); else { q('#rp-pr').onclick = () => printReport(v, S); q('#rp-sh').onclick = () => shareReport(v, S); q('#rp-dr').onchange = e => { v.drv = e.target.value; drawReport(v, S); }; }
   start();
 }
 function drawList(v, S, ctx) {
   const l = v.list, c = stats(l);
-  q('#dsp-box').innerHTML = `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><span class="pl pw">بانتظار القبول ${c.open}</span><span class="pl pi">قيد التنفيذ ${c.accepted}</span><span class="pl">تم التوصيل ${c.done}</span><span class="pl pd">متعثّر ${c.failed}</span></div><div class="card tw"><table><tr><th>#</th><th>الوقت</th><th>العميل / المكان</th><th>الحالة</th><th></th></tr>${l.map((o, i) => { const u = safeUrl(o.url), t = telHref(o.guard); return `<tr><td>${i + 1}</td><td>${hm(o.createdAt)}</td><td><b>${esc(o.customerName)}</b><div class="sm mu">${esc(o.placeName)}</div>${o.notes ? `<div class="sm">${esc(o.notes)}</div>` : ''}</td><td>${badge(stLabel(o), (ST[o.status] || [])[1] || '')}${o.acceptedAt ? `<div class="sm mu">قُبل ${hm(o.acceptedAt)}</div>` : ''}${o.reason ? `<div class="sm" style="color:var(--bad)">${esc(o.reason)}</div>` : ''}</td><td class="row">${u ? `<a class="btn b2 bs" href="${esc(u)}" target="_blank" rel="noopener" title="فتح الموقع">${svg('pin', 15)}</a>` : ''}${t ? `<a class="btn b2 bs" href="${esc(t)}" title="اتصال بالحارس">${svg('phone', 15)}</a>` : ''}${o.status === 'accepted' ? `<button class="btn b2 bs" data-ro="${o.id}">إعادة للسائقين</button>` : ''}${o.status === 'open' || o.status === 'accepted' ? `<button class="btn b2 bs" data-cx="${o.id}">إلغاء</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="5" class="mu">لا توجد طلبات في هذا اليوم. اضغط «طلب جديد للسائقين».</td></tr>'}</table></div>`;
+  q('#dsp-box').innerHTML = `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><span class="pl pw">بانتظار القبول ${c.open}</span><span class="pl pi">قيد التنفيذ ${c.accepted}</span><span class="pl">تم التوصيل ${c.done}</span><span class="pl pd">متعثّر ${c.failed}</span></div><div class="card tw"><table><tr><th>#</th><th>الوقت</th><th>العميل / المكان</th><th>الحالة</th><th></th></tr>${l.map((o, i) => { const u = safeUrl(o.url), t = telHref(o.guard); return `<tr><td>${i + 1}</td><td>${hm(o.createdAt)}</td><td><b>${esc(o.customerName || '—')}</b><div class="sm mu">${esc(o.placeName || '')}</div>${o.notes ? `<div class="sm">${esc(o.notes)}</div>` : ''}</td><td>${badge(stLabel(o), colorSt(o))}${o.acceptedAt ? `<div class="sm mu">قُبل ${hm(o.acceptedAt)}${o.doneAt ? ' · انتهى ' + hm(o.doneAt) : ''}</div>` : ''}${o.status === 'done' ? `<div class="sm mu">سند ${esc(o.receiptNo || '—')} · ${cashTxt(o)}</div>` : ''}${o.reason ? `<div class="sm" style="color:var(--bad)">${esc(o.reason)}</div>` : ''}</td><td class="row">${u ? `<a class="btn b2 bs" href="${esc(u)}" target="_blank" rel="noopener" title="فتح الموقع">${svg('pin', 15)}</a>` : ''}${t ? `<a class="btn b2 bs" href="${esc(t)}" title="اتصال بالحارس">${svg('phone', 15)}</a>` : ''}${o.status !== 'open' && o.status !== 'cancelled' ? `<button class="btn b2 bs" data-dt="${o.id}">تفاصيل</button>` : ''}${o.status === 'accepted' ? `<button class="btn b2 bs" data-ro="${o.id}">إعادة للسائقين</button>` : ''}${o.status === 'open' || o.status === 'accepted' ? `<button class="btn b2 bs" data-cx="${o.id}">إلغاء</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="5" class="mu">لا توجد طلبات في هذا اليوم. اضغط «طلب جديد للسائقين».</td></tr>'}</table></div>`;
+  qa('[data-dt]').forEach(b => b.onclick = () => orderModal(S, l.find(o => o.id === b.dataset.dt)));
   qa('[data-cx]').forEach(b => b.onclick = async () => { if (await confirmBox('إلغاء هذا الطلب؟')) patch(S, l.find(o => o.id === b.dataset.cx), { status: 'cancelled' }).catch(e => toast('تعذر الإلغاء', 'bad')); });
-  qa('[data-ro]').forEach(b => b.onclick = async () => { if (await confirmBox('إعادة الطلب إلى قائمة جميع السائقين؟')) patch(S, l.find(o => o.id === b.dataset.ro), { status: 'open', driverUid: '', driverName: '', acceptedAt: 0 }).catch(e => toast('تعذرت الإعادة', 'bad')); });
+  qa('[data-ro]').forEach(b => b.onclick = async () => { if (await confirmBox('إعادة الطلب إلى قائمة جميع السائقين؟')) patch(S, l.find(o => o.id === b.dataset.ro), { status: 'open', driverUid: '', driverName: '', acceptedAt: 0, doneAt: 0, reason: '', receiptNo: '', receiptPhotoId: '', collected: false, amount: 0, doneNote: '' }).catch(e => toast('تعذرت الإعادة', 'bad')); });
 }
-function reportData(v, S) {
-  const l = v.list, c = stats(l), by = {};
-  l.forEach(o => { if (!o.driverUid || o.status === 'cancelled' || o.status === 'open') return; const k = o.driverUid; by[k] ||= { name: o.driverName, total: 0, done: 0, failed: 0 }; by[k].total++; if (o.status === 'done') by[k].done++; if (o.status === 'failed') by[k].failed++; });
-  const drivers = Object.values(by).sort((a, b) => b.done - a.done);
-  const rows = l.map((o, i) => [String(i + 1), hm(o.createdAt), o.customerName, o.placeName || '—', o.driverName || '—', o.status === 'done' ? 'تم التوصيل' : o.status === 'failed' ? 'متعثّر' : o.status === 'accepted' ? 'قيد التنفيذ' : o.status === 'cancelled' ? 'ملغي' : 'بانتظار القبول', [o.reason, o.notes].filter(Boolean).join(' — ')]);
-  return { c, drivers, rows, total: l.length - c.cancelled };
+function reportData(v) {
+  const l = flt(v), c = stats(l), by = {};
+  l.forEach(o => { if (!o.driverUid || o.status === 'cancelled' || o.status === 'open') return; const k = o.driverUid; by[k] ||= { name: o.driverName, total: 0, done: 0, failed: 0, cash: 0 }; by[k].total++; if (o.status === 'done') by[k].done++; if (o.status === 'failed') by[k].failed++; by[k].cash += cashOf(o); });
+  return { l, c, drivers: Object.values(by).sort((a, b) => b.done - a.done), total: l.length - c.cancelled, cash: sm(l, cashOf) };
 }
 function drawReport(v, S) {
-  const { c, drivers, rows, total } = reportData(v, S), l = v.list;
+  const sel = q('#rp-dr'); if (sel) { const m = {}; v.list.forEach(o => { if (o.driverUid) m[o.driverUid] = o.driverName || 'سائق'; }); sel.innerHTML = '<option value="">كل السائقين (شامل)</option>' + Object.entries(m).map(([k, n]) => `<option value="${esc(k)}" ${k === v.drv ? 'selected' : ''}>${esc(n)}</option>`).join(''); if (v.drv && !m[v.drv]) v.drv = ''; }
+  const { c, drivers, total, cash, l } = reportData(v);
   const card = (t, n, col = '') => `<div class="card" style="text-align:center"><div class="sm mu">${t}</div><b style="font-size:26px;${col}">${n}</b></div>`;
-  q('#dsp-box').innerHTML = `<div class="mu sm" style="margin-bottom:10px">${esc(dAr(v.day))}</div><div class="g g3">${card('إجمالي الطلبات', total)}${card('تم التوصيل', c.done, 'color:var(--ok)')}${card('متعثّرة', c.failed, c.failed ? 'color:var(--bad)' : '')}${card('قيد التنفيذ', c.accepted)}${card('بانتظار القبول', c.open)}${card('ملغاة', c.cancelled)}</div>
-<div class="card tw" style="margin-top:12px"><h3>أداء السائقين</h3><table><tr><th>السائق</th><th>الطلبات</th><th>تم التوصيل</th><th>متعثّر</th></tr>${drivers.map(d => `<tr><td><b>${esc(d.name)}</b></td><td>${d.total}</td><td>${d.done}</td><td>${d.failed}</td></tr>`).join('') || '<tr><td colspan="4" class="mu">لا يوجد سائقون نفّذوا طلبات في هذا اليوم</td></tr>'}</table></div>
-<div class="card tw" style="margin-top:12px"><h3>تفاصيل الطلبات</h3><table><tr><th>#</th><th>الوقت</th><th>العميل</th><th>المكان</th><th>السائق</th><th>الحالة</th></tr>${l.map((o, i) => `<tr><td>${i + 1}</td><td>${hm(o.createdAt)}</td><td><b>${esc(o.customerName)}</b></td><td>${esc(o.placeName)}</td><td>${esc(o.driverName || '—')}</td><td>${badge((ST[o.status] || ['—'])[0], (ST[o.status] || [])[1] || '')}${o.reason ? `<div class="sm" style="color:var(--bad)">${esc(o.reason)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">لا توجد طلبات</td></tr>'}</table></div>`;
+  q('#dsp-box').innerHTML = `<div class="mu sm" style="margin-bottom:10px">${esc(dAr(v.day))}${v.drv ? ' — ' + esc(l.find(o => o.driverUid === v.drv)?.driverName || '') : ' — تقرير شامل'}</div><div class="g g3">${card('إجمالي الطلبات', total)}${card('تم التوصيل', c.done, 'color:var(--ok)')}${card('متعثّرة', c.failed, c.failed ? 'color:var(--bad)' : '')}${card('قيد التنفيذ', c.accepted)}${card('بانتظار القبول', c.open)}${card('المبالغ المستلمة', money(cash))}</div>
+<div class="card tw" style="margin-top:12px"><h3>أداء السائقين</h3><table><tr><th>السائق</th><th>الطلبات</th><th>تم التوصيل</th><th>متعثّر</th><th>المبالغ المستلمة</th></tr>${drivers.map(d => `<tr><td><b>${esc(d.name)}</b></td><td>${d.total}</td><td>${d.done}</td><td>${d.failed}</td><td>${money(d.cash)}</td></tr>`).join('') || '<tr><td colspan="5" class="mu">لا يوجد سائقون نفّذوا طلبات في هذا اليوم</td></tr>'}</table></div>
+<div class="card tw" style="margin-top:12px"><h3>تفاصيل الطلبات</h3><table><tr><th>#</th><th>العميل / المكان</th><th>السائق</th><th>الإرسال</th><th>القبول</th><th>التسليم</th><th>السند</th><th>المبلغ المستلم</th><th>الحالة</th><th></th></tr>${l.map((o, i) => `<tr><td>${i + 1}</td><td><b>${esc(o.customerName || '—')}</b><div class="sm mu">${esc(o.placeName || '')}</div></td><td>${esc(o.driverName || '—')}</td><td>${hm(o.createdAt)}</td><td>${o.acceptedAt ? hm(o.acceptedAt) : '—'}</td><td>${endTxt(o)}</td><td>${esc(o.receiptNo || '—')}</td><td>${cashTxt(o)}</td><td>${badge((ST[o.status] || ['—'])[0], colorSt(o))}${o.reason ? `<div class="sm" style="color:var(--bad)">${esc(o.reason)}</div>` : ''}</td><td><div class="row"><button class="btn b2 bs" data-dt="${o.id}">تفاصيل</button><button class="btn b2 bs" data-pt="${o.id}" title="طباعة هذه الطلبية">${ic('pr', 14)}</button></div></td></tr>`).join('') || '<tr><td colspan="10" class="mu">لا توجد طلبات</td></tr>'}</table></div>`;
+  qa('[data-dt]').forEach(b => b.onclick = () => orderModal(S, l.find(o => o.id === b.dataset.dt)));
+  qa('[data-pt]').forEach(b => b.onclick = () => PR.printSheet(S, orderSpec(S, l.find(o => o.id === b.dataset.pt))));
 }
 function printReport(v, S) {
-  const { c, drivers, rows, total } = reportData(v, S);
-  const spec = PR.tableSpec({ title: 'التقرير اليومي للطلبات', titleEn: 'DAILY DELIVERY REPORT', date: v.day,
-    boxes: [{ t: 'ملخص اليوم', te: 'Summary', rows: [['إجمالي الطلبات', String(total)], ['تم التوصيل', String(c.done)], ['متعثّرة', String(c.failed)], ['قيد التنفيذ', String(c.accepted)], ['بانتظار القبول', String(c.open)], ['ملغاة', String(c.cancelled)]] }, { t: 'السائقون', te: 'Drivers', rows: drivers.map(d => [d.name, `${d.done} تم · ${d.failed} متعثّر · من ${d.total}`]) }],
-    heads: ['#', 'الوقت', 'العميل', 'المكان', 'السائق', 'الحالة', 'ملاحظات'], rows, num: [0, 1], widths: ['5%', '8%', '20%', '19%', '16%', '12%', '20%'],
-    totals: [['إجمالي الطلبات المسلّمة', String(c.done) + ' من ' + total, 'grand']] });
-  spec.wide = true; PR.printSheet(S, spec);
+  const { l, c, drivers, total, cash } = reportData(v); const dn = v.drv ? (l[0]?.driverName || '') : 'جميع السائقين';
+  const spec = ordersSpec(S, { title: v.drv ? 'تقرير السائق اليومي — ' + dn : 'التقرير اليومي الشامل للطلبات', titleEn: 'DAILY DELIVERY REPORT', date: v.day, info: [['اليوم', dAr(v.day)], ['النطاق', dn]], list: l.filter(o => o.status !== 'cancelled'),
+    boxes: [{ t: 'السائقون', te: 'Drivers', rows: drivers.map(d => [d.name, `${d.done} تم · ${d.failed} متعثّر · ${money(d.cash)}`]) }], signs: ['السائق', 'المحاسب'] });
+  PR.printSheet(S, spec);
 }
 function shareReport(v, S) {
-  const { c, drivers, total } = reportData(v, S);
-  const text = `تقرير ${S.org?.name || ''} اليومي — ${v.day}\nإجمالي الطلبات: ${total}\nتم التوصيل: ${c.done} | متعثّر: ${c.failed} | قيد التنفيذ: ${c.accepted} | بانتظار القبول: ${c.open}\n` + (drivers.length ? 'السائقون:\n' + drivers.map(d => `- ${d.name}: ${d.done} تم من ${d.total}${d.failed ? ' (متعثّر ' + d.failed + ')' : ''}`).join('\n') : '');
+  const { c, drivers, total, cash } = reportData(v);
+  const text = `تقرير ${S.org?.name || ''} اليومي — ${v.day}\nإجمالي الطلبات: ${total}\nتم التوصيل: ${c.done} | متعثّر: ${c.failed} | قيد التنفيذ: ${c.accepted} | بانتظار القبول: ${c.open}\nالمبالغ المستلمة: ${money(cash)}\n` + (drivers.length ? 'السائقون:\n' + drivers.map(d => `- ${d.name}: ${d.done} تم من ${d.total}${d.failed ? ' (متعثّر ' + d.failed + ')' : ''}${d.cash ? ' — استلم ' + money(d.cash) : ''}`).join('\n') : '');
   if (navigator.share) navigator.share({ text }).catch(() => { }); else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
 }
 // إشعار المحاسب فور قبول السائق (من أي صفحة)
@@ -1193,8 +1273,8 @@ let wUn = null;
 function watchOrg(S) {
   wUn && wUn(); let first = true; const last = {};
   wUn = listen(S, [today(), addDays(today(), -1)], (list, ready) => { if (!ready) return;
-    list.forEach(o => { const k = o.day + o.id; if (!first && last[k] && last[k] !== o.status && (o.createdBy === S.user.uid || S.member?.role === 'owner')) { if (o.status === 'accepted') { toast(`قبل السائق ${o.driverName} الطلب: ${o.customerName}`, 'ok'); beep(); } else if (o.status === 'failed') toast(`تعثّر طلب ${o.customerName}: ${o.reason || ''}`, 'bad'); else if (o.status === 'done') toast(`تم توصيل طلب ${o.customerName}`, 'ok'); } last[k] = o.status; });
-    first = false; });
+    list.forEach(o => { const k = o.day + o.id; if (!first && last[k] && last[k] !== o.status && (o.createdBy === S.user.uid || S.member?.role === 'owner')) { if (o.status === 'accepted') { toast(`قبل السائق ${o.driverName} الطلب: ${o.customerName || ''}`, 'ok'); beep(); } else if (o.status === 'failed') toast(`تعثّر طلب ${o.customerName || ''}: ${o.reason || ''}`, 'bad'); else if (o.status === 'done') toast(`تم توصيل طلب ${o.customerName || ''} — سند ${o.receiptNo || '—'}${cashOf(o) ? ' — استلم ' + money(cashOf(o)) : ''}`, 'ok'); } last[k] = o.status; });
+    first = false; }, null, true);
 }
 const stopAll = () => { stopView(); wUn && wUn(); wUn = null; driverStop(); };
 
@@ -1202,46 +1282,81 @@ const stopAll = () => { stopView(); wUn && wUn(); wUn = null; driverStop(); };
 let DS = null;
 function driverStop() { if (DS) { DS.unsub && DS.unsub(); clearInterval(DS.tm); DS = null; } }
 function driverStart(S, hooks) {
-  driverStop(); const st = DS = { S, hooks, list: [], seen: new Set(), first: true, queue: [], pop: null, day: '' };
-  const sub = () => { st.unsub && st.unsub(); st.day = today(); st.unsub = listen(S, [st.day, addDays(st.day, -1)], (l, ready) => { if (DS === st && ready) onList(st, l); }, e => { if (!st.warned) { st.warned = 1; toast('تعذر تحميل الطلبات. أبلغ المالك بتحديث قواعد الأمان (2.8.4)', 'bad'); } }); };
+  driverStop(); const st = DS = { S, hooks, list: [], seen: new Set(), first: true, day: '' };
+  const sub = () => { st.unsub && st.unsub(); st.day = today(); st.unsub = listen(S, [st.day, addDays(st.day, -1)], (l, ready) => { if (DS === st && ready) onList(st, l); }, e => { if (!st.warned) { st.warned = 1; toast('تعذر تحميل الطلبات. أبلغ المالك بتحديث قواعد الأمان', 'bad'); } }, false); };
   sub(); st.tm = setInterval(() => { if (today() !== st.day) sub(); }, 60000);
   try { if ('Notification' in window && Notification.permission === 'default') document.addEventListener('click', () => Notification.requestPermission().catch(() => { }), { once: true }); } catch { }
 }
+// لا يظهر الطلب تلقائياً: إشعار فقط، والتفاصيل بعد القبول من صفحة «الطلبات»
 function onList(st, list) {
-  const S = st.S; st.list = list; st.hooks.onList && st.hooks.onList(list);
-  const fresh = list.filter(o => o.status === 'open' && !st.seen.has(o.day + o.id)); fresh.forEach(o => st.seen.add(o.day + o.id));
-  if (st.pop) { const cur = list.find(o => o.id === st.pop.id); if (!cur) st.pop.ov.remove(); else if (cur.status !== 'open' && cur.driverUid !== S.user.uid) { toast(`تم قبول الطلب بواسطة ${cur.driverName || 'سائق آخر'}`); st.pop.ov.remove(); } else st.pop.upd && st.pop.upd(cur); }
-  if (fresh.length) { if (!st.first) { beep(); try { if (document.hidden && Notification.permission === 'granted') new Notification('طلب توصيل جديد', { body: fresh[fresh.length - 1].customerName }); } catch { } } fresh.forEach(o => st.queue.push(o.day + o.id)); }
-  st.first = false; nextPop(st);
-}
-function nextPop(st) {
-  while (!st.pop && st.queue.length) { const k = st.queue.shift(); const o = st.list.find(x => x.day + x.id === k && x.status === 'open'); if (!o) continue;
-    const m = orderSheet(st.S, o); st.pop = { id: o.id, ov: m.ov, upd: m.upd };
-    const mo = new MutationObserver(() => { if (!document.body.contains(m.ov)) { mo.disconnect(); if (st.pop && st.pop.id === o.id) { st.pop = null; setTimeout(() => nextPop(st), 300); } } }); mo.observe(document.body, { childList: true }); }
+  st.list = list; st.hooks.onList && st.hooks.onList(list);
+  const open = list.filter(o => o.status === 'open'); const fresh = open.filter(o => !st.seen.has(o.day + o.id)); fresh.forEach(o => st.seen.add(o.day + o.id));
+  if (fresh.length) {
+    if (st.first) st.hooks.notify && st.hooks.notify(open.length, true);
+    else { beep(); toast(`وصلك طلب جديد — افتح «الطلبات» لقبوله`, 'ok'); try { if (document.hidden && Notification.permission === 'granted') new Notification('طلب توصيل جديد', { body: 'افتح التطبيق وقبول الطلب لعرض بياناته' }); } catch { } }
+  }
+  st.first = false;
 }
 function orderSheet(S, o) {
+  const H = (DS && DS.hooks) || {}; let det = null;
   const m = modal({ title: 'طلب توصيل', body: '<div data-sb></div>' }); m.ov.classList.add('sheet'); const box = q('[data-sb]', m.ov);
-  const draw = cur => { o = cur; const mine = o.driverUid === S.user.uid, u = safeUrl(o.url), t = telHref(o.guard);
-    box.innerHTML = `${o.status === 'open' ? '<div class="dv-note" style="margin-bottom:10px"><b>طلب جديد</b> — أول سائق يقبله يحصل عليه</div>' : ''}<div class="dv-kv"><span>العميل</span><b>${esc(o.customerName)}</b></div>${o.placeName ? `<div class="dv-kv"><span>اسم المكان</span><b>${esc(o.placeName)}</b></div>` : ''}${o.notes ? `<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><span class="mu sm">ملاحظات المحاسب</span><div style="white-space:pre-wrap;margin-top:4px">${esc(o.notes)}</div></div>` : ''}<div class="dv-kv"><span>أُرسل</span><span>${hm(o.createdAt)} · ${esc(o.createdByName)}</span></div>
-<div class="row" style="margin-top:12px;flex-wrap:wrap">${u ? `<a class="btn b2" href="${esc(u)}" target="_blank" rel="noopener">${svg('pin')} فتح الموقع</a>` : ''}${t ? `<a class="btn b2" href="${esc(t)}">${svg('phone')} اتصال بالحارس ${esc(o.guard)}</a>` : ''}</div>
-<div class="row" style="margin-top:14px">${o.status === 'open' ? '<button type="button" class="btn dv-cta" data-ac>قبول الطلب</button><button type="button" class="btn b2" data-cl>لاحقاً</button>' : mine && o.status === 'accepted' ? '<button type="button" class="btn dv-cta" data-dn>تم التوصيل</button><button type="button" class="btn b2" data-fl>تعثّر</button>' : `<div class="dv-st ${o.status === 'done' ? 'ok' : o.status === 'failed' ? 'bad' : 'wn'}">${esc(stLabel(o))}</div><button type="button" class="btn b2" data-cl>إغلاق</button>`}</div>`;
+  const draw = cur => { o = cur || o; const mine = o.driverUid === S.user.uid;
+    if (mine && !det) { box.innerHTML = '<div class="mu" style="padding:18px;text-align:center">جارٍ تحميل بيانات الطلب…</div>'; getDet(S, o).then(d => { det = d || {}; draw(o); }); return; }
+    const d = mine ? det : {}, u = safeUrl(d.url), t = telHref(d.guard);
+    if (o.status === 'open') { box.innerHTML = `<div class="dv-note" style="margin-bottom:10px"><b>طلب توصيل جديد</b><div style="margin-top:4px">أُرسل ${hm(o.createdAt)}. تظهر لك بيانات العميل والموقع بعد قبول الطلب فقط. أول سائق يقبله يحصل عليه.</div></div><div class="row"><button type="button" class="btn dv-cta" data-ac>قبول الطلب</button><button type="button" class="btn b2" data-cl>لاحقاً</button></div>`; }
+    else if (!mine) { box.innerHTML = `<div class="dv-st wn">${esc(stLabel(o))}</div><button type="button" class="btn b2" data-cl style="margin-top:12px">إغلاق</button>`; }
+    else { box.innerHTML = `<div class="dv-kv"><span>العميل</span><b>${esc(d.customerName || '—')}</b></div>${d.placeName ? `<div class="dv-kv"><span>اسم المكان</span><b>${esc(d.placeName)}</b></div>` : ''}${d.notes ? `<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><span class="mu sm">ملاحظات المحاسب</span><div style="white-space:pre-wrap;margin-top:4px">${esc(d.notes)}</div></div>` : ''}<div class="dv-kv"><span>أُرسل</span><span>${hm(o.createdAt)} · ${esc(o.createdByName)}</span></div>${o.acceptedAt ? `<div class="dv-kv"><span>قبلته الساعة</span><span>${hm(o.acceptedAt)}</span></div>` : ''}${o.status === 'done' ? `<div class="dv-kv"><span>رقم السند</span><b>${esc(o.receiptNo || '—')}</b></div><div class="dv-kv"><span>المبلغ المستلم</span><b>${cashTxt(o)}</b></div>` : ''}${o.reason ? `<div class="dv-kv"><span>سبب التعثّر</span><b style="color:var(--bad)">${esc(o.reason)}</b></div>` : ''}
+<div class="row" style="margin-top:12px;flex-wrap:wrap">${u ? `<a class="btn b2" href="${esc(u)}" target="_blank" rel="noopener">${svg('pin')} فتح الموقع</a>` : ''}${t ? `<a class="btn b2" href="${esc(t)}">${svg('phone')} اتصال بالحارس ${esc(d.guard)}</a>` : ''}</div>
+<div class="row" style="margin-top:14px">${o.status === 'accepted' ? '<button type="button" class="btn dv-cta" data-dn>تم التوصيل</button><button type="button" class="btn b2" data-fl>تعثّر</button>' : `<div class="dv-st ${o.status === 'done' ? 'ok' : 'bad'}">${esc(stLabel(o))}</div><button type="button" class="btn b2" data-cl>إغلاق</button>`}</div>`; }
     const cl = q('[data-cl]', box); if (cl) cl.onclick = m.close;
-    const ac = q('[data-ac]', box); if (ac) ac.onclick = async () => { ac.disabled = true; let ok = false; try { ok = await accept(S, o); } catch (e) { console.error(e); } if (ok) { toast('تم قبول الطلب. بالتوفيق', 'ok'); draw({ ...o, status: 'accepted', driverUid: S.user.uid, driverName: S.member?.name || '', acceptedAt: Date.now() }); } else { toast('سبقك سائق آخر إلى هذا الطلب', 'bad'); m.close(); } };
-    const dn = q('[data-dn]', box); if (dn) dn.onclick = async () => { dn.disabled = true; try { await patch(S, o, { status: 'done', doneAt: Date.now(), reason: '' }); toast('تم تسجيل التوصيل', 'ok'); m.close(); } catch { dn.disabled = false; toast('تعذر الحفظ', 'bad'); } };
-    const fl = q('[data-fl]', box); if (fl) fl.onclick = () => { const f = modal({ title: 'سبب التعثّر', submit: 'تسجيل التعثّر', body: `<label class="f">السبب<select name="r"><option value="">اختر</option>${RSN.map(r => `<option>${esc(r)}</option>`).join('')}</select></label><label class="f" style="margin-top:10px">تفاصيل إضافية<textarea name="x"></textarea></label>`, onSubmit: async d => { const reason = [d.r, (d.x || '').trim()].filter(Boolean).join(' — '); if (!reason) { toast('اكتب سبب التعثّر', 'bad'); return false; } await patch(S, o, { status: 'failed', doneAt: Date.now(), reason }); toast('تم تسجيل التعثّر', 'ok'); m.close(); } }); f.ov.classList.add('sheet'); };
+    const ac = q('[data-ac]', box); if (ac) ac.onclick = async () => { ac.disabled = true; let ok = false; try { ok = await accept(S, o); } catch (e) { console.error(e); } if (ok) { toast('تم قبول الطلب. بالتوفيق', 'ok'); det = null; draw({ ...o, status: 'accepted', driverUid: S.user.uid, driverName: S.member?.name || '', acceptedAt: Date.now() }); } else { toast('سبقك سائق آخر إلى هذا الطلب', 'bad'); m.close(); } };
+    const dn = q('[data-dn]', box); if (dn) dn.onclick = () => completeSheet(S, o, H, m);
+    const fl = q('[data-fl]', box); if (fl) fl.onclick = () => { const f = modal({ title: 'سبب التعثّر', submit: 'تسجيل التعثّر', body: `<label class="f">السبب<select name="r"><option value="">اختر</option>${RSN.map(r => `<option>${esc(r)}</option>`).join('')}</select></label><label class="f" style="margin-top:10px">تفاصيل إضافية<textarea name="x"></textarea></label>`, onSubmit: async d => { const reason = [d.r, (d.x || '').trim()].filter(Boolean).join(' — '); if (!reason) { toast('اكتب سبب التعثّر', 'bad'); return false; } const rec = { status: 'failed', doneAt: Date.now(), reason }; await patch(S, o, rec); H.onDone && H.onDone(o, rec); toast('تم تسجيل التعثّر', 'ok'); m.close(); } }); f.ov.classList.add('sheet'); };
   };
-  draw(o); m.upd = draw; return m;
+  draw(o); return m;
+}
+// إتمام التوصيل: رقم السند + صورة السند (اختيارية) + هل استلم مبلغاً؟ ← يُربط تلقائياً بتقرير اليوم والسندات
+function completeSheet(S, o, H, parent) {
+  const s = { no: '', got: false, amt: '', note: '' }, ph = { ids: [], pend: [] };
+  const f = modal({ title: 'إتمام التوصيل', submit: 'تأكيد وإرسال', body: '<div id="cps"></div>',
+    onSubmit: async () => {
+      const no = s.no.trim(); if (!no) { toast('أدخل رقم السند', 'bad'); return false; }
+      let amt = 0; if (s.got) { amt = r2(s.amt); if (!(amt > 0)) { toast('أدخل المبلغ المستلم', 'bad'); return false; } }
+      let pid = ''; try { if (H.ph) pid = (await H.ph.flush(ph, 'proof'))[0] || ''; } catch (e) { console.error(e); toast('تعذر رفع صورة السند. تحقق من الاتصال', 'bad'); return false; }
+      const rec = { status: 'done', doneAt: Date.now(), reason: '', receiptNo: no, receiptPhotoId: pid, collected: !!s.got, amount: s.got ? amt : 0, doneNote: s.note.trim() };
+      try { await patch(S, o, rec); } catch (e) { console.error(e); toast('تعذر الحفظ، تحقق من الاتصال', 'bad'); return false; }
+      H.onDone && H.onDone(o, rec); toast('تم تسجيل التوصيل وربطه بالسند وتقرير اليوم', 'ok'); parent && parent.close();
+    },
+    onMount: ov => {
+      const rd = () => {
+        q('#cps', ov).innerHTML = `<label class="f">رقم السند<input class="inp" id="cn" list="cps-l" value="${esc(s.no)}" placeholder="مثال: DLV-2026-000012" autocomplete="off"></label><datalist id="cps-l"></datalist>
+<div style="margin-top:14px"><b>صورة السند</b> <span class="mu sm">(اختيارية)</span><div style="margin-top:8px">${H.ph ? H.ph.html(ph, false, 1) : ''}</div></div>
+<div style="margin-top:14px"><b>هل استلمت مبلغاً من العميل؟</b><div class="dv-seg" style="margin:8px 0"><button type="button" data-g="0" class="${s.got ? '' : 'on'}">لا</button><button type="button" data-g="1" class="${s.got ? 'on' : ''}">نعم، استلمت</button></div></div>
+${s.got ? `<label class="f">المبلغ المستلم<input class="inp" id="ca" type="number" step="any" min="0" inputmode="decimal" value="${esc(s.amt)}" placeholder="0"></label>` : ''}
+<label class="f" style="margin-top:10px">ملاحظة (اختياري)<textarea id="cx">${esc(s.note)}</textarea></label>`;
+        q('#cn', ov).oninput = e => { s.no = e.target.value; }; q('#cx', ov).oninput = e => { s.note = e.target.value; }; const ca = q('#ca', ov); if (ca) ca.oninput = e => { s.amt = e.target.value; };
+        qa('[data-g]', ov).forEach(b => b.onclick = () => { s.got = b.dataset.g === '1'; rd(); }); if (H.ph) H.ph.bind(ov, ph, rd);
+        fillSlips();
+      };
+      const fillSlips = () => { const dl = q('#cps-l', ov); if (dl && H.slipNos) dl.innerHTML = H.slipNos().map(n => `<option value="${esc(n)}"></option>`).join(''); };
+      rd(); H.slips && H.slips().then(fillSlips);
+    } });
+  f.ov.classList.add('sheet'); return f;
 }
 function driverTab(S, list, dc) {
   const me = S.user.uid, open = list.filter(o => o.status === 'open'), mine = list.filter(o => o.driverUid === me && o.status === 'accepted'), dn = list.filter(o => o.driverUid === me && (o.status === 'done' || o.status === 'failed')), oth = list.filter(o => o.driverUid && o.driverUid !== me && o.status !== 'cancelled').length;
-  const card = (o, q2) => `<div class="dsp-card" data-o="${esc(o.day + '|' + o.id)}"><div class="fx"><b>${esc(o.customerName)}</b><div class="sm mu">${esc(o.placeName || '')} · ${hm(o.createdAt)}</div></div>${q2 ? `<button type="button" class="btn bs" data-q="${esc(o.day + '|' + o.id)}">قبول</button>` : `<span class="dv-st ${o.status === 'done' ? 'ok' : o.status === 'failed' ? 'bad' : 'wn'}">${esc((ST[o.status] || ['—'])[0])}</span>`}</div>`;
+  const key = o => esc(o.day + '|' + o.id);
+  const card = (o, q2) => q2
+    ? `<div class="dsp-card" data-o="${key(o)}"><div class="fx"><b>طلب جديد</b><div class="sm mu">أُرسل ${hm(o.createdAt)} · التفاصيل تظهر بعد القبول</div></div><button type="button" class="btn bs" data-q="${key(o)}">قبول</button></div>`
+    : `<div class="dsp-card" data-o="${key(o)}"><div class="fx"><b data-nm="${key(o)}">…</b><div class="sm mu" data-pl="${key(o)}">${hm(o.createdAt)}${o.status === 'done' ? ' · سند ' + esc(o.receiptNo || '—') + ' · ' + esc(cashTxt(o)) : ''}</div></div><span class="dv-st ${o.status === 'done' ? 'ok' : o.status === 'failed' ? 'bad' : 'wn'}">${esc((ST[o.status] || ['—'])[0])}</span></div>`;
   const sec = (t, a, q2) => `<div class="dv-c"><h3>${t} (${a.length})</h3>${a.length ? `<div style="display:flex;flex-direction:column;gap:8px">${a.map(o => card(o, q2)).join('')}</div>` : '<div class="mu sm">لا يوجد.</div>'}</div>`;
   dc.innerHTML = sec('طلبات جديدة بانتظار القبول', open, true) + sec('طلباتي الجارية', mine) + sec('أنجزتها اليوم', dn) + (oth ? `<div class="mu sm" style="text-align:center">قبل زملاؤك ${oth} طلب</div>` : '');
   const find = k => list.find(o => o.day + '|' + o.id === k);
+  qa('[data-nm]', dc).forEach(async el => { const o = find(el.dataset.nm); if (!o) return; const d = await getDet(S, o); if (!el.isConnected) return; el.textContent = d.customerName || 'طلب'; const p = q(`[data-pl="${el.dataset.nm}"]`, dc); if (p && d.placeName) p.textContent = d.placeName + ' · ' + p.textContent; });
   qa('[data-o]', dc).forEach(el => el.onclick = e => { if (e.target.closest('[data-q]')) return; const o = find(el.dataset.o); if (o) orderSheet(S, o); });
-  qa('[data-q]', dc).forEach(b => b.onclick = async () => { const o = find(b.dataset.q); b.disabled = true; let ok = false; try { ok = await accept(S, o); } catch (e) { console.error(e); } toast(ok ? 'تم قبول الطلب. بالتوفيق' : 'سبقك سائق آخر إلى هذا الطلب', ok ? 'ok' : 'bad'); if (ok) orderSheet(S, { ...o, status: 'accepted', driverUid: S.user.uid, driverName: S.member?.name || '', acceptedAt: Date.now() }); });
+  qa('[data-q]', dc).forEach(b => b.onclick = async () => { const o = find(b.dataset.q); b.disabled = true; let ok = false; try { ok = await accept(S, o); } catch (e) { console.error(e); } toast(ok ? 'تم قبول الطلب. بالتوفيق' : 'سبقك سائق آخر إلى هذا الطلب', ok ? 'ok' : 'bad'); if (ok) orderSheet(S, { ...o, status: 'accepted', driverUid: S.user.uid, driverName: S.member?.name || '', acceptedAt: Date.now() }); else b.disabled = false; });
 }
-return { compose, locsHtml, bindLocs, page, watchOrg, stopAll, driverStart, driverStop, driverTab, orderSheet, safeUrl };
+return { compose, locsHtml, bindLocs, page, watchOrg, stopAll, driverStart, driverStop, driverTab, orderSheet, safeUrl, history, ordersView, driverStatement, beep };
 };
 
 __defs['org'] = () => {
@@ -1618,7 +1733,7 @@ const DRV = {
       q('#mo').onchange = e => { month = e.target.value || month; draw(); };
       qa('[data-rv]').forEach(b => b.onclick = () => review(reps.find(r => r.id === b.dataset.rv))); qa('[data-ap]').forEach(b => b.onclick = () => decide(reqs.find(r => r.id === b.dataset.ap), true)); qa('[data-rj]').forEach(b => b.onclick = () => decide(reqs.find(r => r.id === b.dataset.rj), false));
       qa('[data-add]').forEach(b => b.onclick = () => opModal(b.dataset.add, m, d => { (b.dataset.add === 'withdrawals' ? wd : vi).push({ ...d, driverUid: id }); draw(); }));
-      q('#ps').onclick = () => PR.printSheet(S, PR.tableSpec({ title: 'كشف حساب شهري — ' + m.name, titleEn: 'MONTHLY STATEMENT', boxes: [{ t: 'الموظف', te: 'Employee', rows: [['الاسم', m.name], ['الجوال', m.phone], ['اللوحة', m.plate]] }, { t: 'الفترة', te: 'Period', rows: [['الشهر', month], ['الطلبيات الموصَّلة', String(done)], ['الطلبيات المتعثرة', String(fail)]] }], heads: ['التاريخ', 'النوع', 'التفاصيل', 'المبلغ'], num: [3], widths: ['16%', '18%', 'auto', '18%'], rows: [...W.map(x => [x.date, 'سحب', x.reason || '', money(x.amount)]), ...V.map(x => [x.date, 'مخالفة', x.kind || x.notes || '', money(x.amount)]), ...ex.map(x => [x.date, 'مصروف ' + (x.type || ''), x.note || '', money(x.amount)]), ...cashR.map(x => [x.date, 'نقد مستلم (للعلم)', 'تحصيل نقدي من العملاء', money(x.amount)])].sort((a, b) => a[0].localeCompare(b[0])), totals: [['إجمالي السحوبات', money(wT)], ['إجمالي المخالفات', money(vT)], ['مصروفات السائق', money(exT)], ['نقد مستلم من العملاء (للعلم فقط)', money(cashT)]], signs: ['توقيع الموظف', 'المحاسب'] }));
+      q('#ps').onclick = async () => { const pay = await all(S, 'payroll'); const salary = Number(pay.find(p => p.id === 's_' + m.id)?.salary || 0); const P = pay.filter(p => p.kind === 'pay' && p.memberId === m.id && p.month === month); PR.printSheet(S, await DISP.driverStatement(S, { m, roleLabel: 'سائق', month, monthLabel: month, salary, W, V, P, ex, R, title: 'كشف حساب شهري — ' + m.name })); };
     };
     draw();
   }
@@ -1777,7 +1892,7 @@ function payCard(r) {
       go('#a-cus', () => modal({ title: 'دفع مبلغ إلى ' + m.name, body: inputField({ k: 'amount', l: 'المبلغ (المتبقي ' + money(r.rem) + ')', t: 'number', req: 1 }, ''), onSubmit: async d => { const a = Number(d.amount); if (!(a > 0)) { toast('أدخل مبلغاً صحيحاً', 'bad'); return false; } if (a > r.rem + 0.005 && !(await confirmBox('المبلغ أكبر من المتبقي. متابعة؟'))) return false; await pay(a, 'custom'); } }));
       go('#a-wd', () => opModal('withdrawals', m, redo)); go('#a-vi', () => opModal('violations', m, redo));
       go('#a-sal', () => modal({ title: 'راتب ' + m.name, body: inputField({ k: 'salary', l: 'الراتب الشهري', t: 'number', req: 1 }, r.salary || ''), onSubmit: async d => { await F.setDoc(D(S, 'payroll', 's_' + m.id), { kind: 'salary', memberId: m.id, memberName: m.name, salary: Number(d.salary || 0) }); toast('تم حفظ الراتب', 'ok'); redo(); } }));
-      go('#a-pr', () => PR.printSheet(S, PR.tableSpec({ title: 'كشف راتب موظف', titleEn: 'PAY SLIP', boxes: [{ t: 'الموظف', te: 'Employee', rows: [['الاسم', m.name], ['الوظيفة', ROLE[m.role]], ['الجوال', m.phone], ['اللوحة', m.plate]] }, { t: 'الفترة', te: 'Period', rows: [['الشهر', mLabel(payMonth)], ['الحالة', st[0]], ...(drv ? [['طلبيات وصلت', String(r.done)], ['طلبيات متعثرة', String(r.failed)]] : [])] }], heads: ['التاريخ', 'البيان', 'المبلغ'], num: [2], widths: ['18%', 'auto', '20%'], rows: [...ev].reverse().map(e => [e.d || '', e.t, money(e.a)]), totals: [['الراتب الشهري', money(r.salary)], ['إجمالي السحوبات', money(r.w)], ['إجمالي المخالفات', money(r.v)], ['الصافي المستحق', money(r.net)], ['المدفوع', money(r.paid)], ['المتبقي', money(r.rem), 'grand']], signs: ['توقيع الموظف', 'المالك'] })));
+      go('#a-pr', async () => { PR.printSheet(S, await DISP.driverStatement(S, { m, roleLabel: ROLE[m.role], month: payMonth, monthLabel: mLabel(payMonth), salary: r.salary, W: r.W, V: r.V, P: r.P, R: r.R, ex: r.R.flatMap(x => (x.expenses || []).map(e => ({ ...e, date: x.date }))), title: 'كشف حساب موظف — ' + m.name })); });
     } });
 }
 
@@ -1788,7 +1903,7 @@ const { auth, db, A, F } = __r('firebase');
 const { MARK } = __r('logo'); const MARK_V = MARK;
 const { q, qa, esc, ic, toast, money, today, badge, modal, inputField, r2, avatar, fileToDataUrl, themeBtn } = __r('ui');
 const { editProfile, logAct, logLogin } = __r('data');
-const DISP = __r('dispatch');
+const DISP = __r('dispatch'); const PR = __r('print');
 const root = q('#root'); let S, tab = 'home', rep = null, id, slips = null, reps = null, timer, phCache = {}, hsub = 'today', calM = null, acM = null;
 const col = n => F.collection(db, 'organizations', S.orgId, n);
 const STT = { draft: ['مسودة', 'wn'], submitted: ['بانتظار المراجعة', 'vi'], approved: ['معتمد', 'ok'], returned: ['أُعيد للتعديل', 'bad'] };
@@ -1841,7 +1956,25 @@ const noteCard = () => rep.status === 'returned' ? `<div class="dv-note"><b>أُ
 // ---------- طلبات التوصيل (2.8.4)
 let dspList = []; const DSPN = () => dspList.filter(o => o.status === 'open').length;
 function orders() { const dc = q('#dc'); if (dc) DISP.driverTab(S, dspList, dc); }
-function startDsp() { DISP.driverStart(S, { onList: l => { dspList = l; const a = q('[data-t=orders]'); if (a) { a.querySelector('.dsp-nb')?.remove(); const n = DSPN(); if (n) a.insertAdjacentHTML('beforeend', `<span class="dsp-nb">${n}</span>`); } if (tab === 'orders' && q('#dc')) orders(); } }); }
+let lastDspN = -1;
+function startDsp() { DISP.driverStart(S, {
+  onList: l => { dspList = l; const a = q('[data-t=orders]'); const n = DSPN(); if (a) { a.querySelector('.dsp-nb')?.remove(); if (n) a.insertAdjacentHTML('beforeend', `<span class="dsp-nb">${n}</span>`); } if (tab === 'orders' && q('#dc')) orders(); else if (tab === 'home' && q('#dc') && lastDspN !== n && lastDspN !== -1) home(); lastDspN = n; },
+  notify: n => { if (!n) return; DISP.beep(); const m = sheet({ title: 'لديك طلبات جديدة', body: `<div class="dv-note"><b>لديك ${n} طلب بانتظار القبول</b><div style="margin-top:4px">اذهب إلى «الطلبات» واقبل الطلب لتظهر لك بياناته.</div></div><div class="row" style="margin-top:14px"><button type="button" class="btn dv-cta" data-go>الذهاب للطلبات</button><button type="button" class="btn b2" data-cl>لاحقاً</button></div>` }); q('[data-go]', m.ov).onclick = () => { m.close(); tab = 'orders'; draw(); }; q('[data-cl]', m.ov).onclick = m.close; },
+  ph: { html: phHtml, bind: phBind, flush },
+  slips: async () => { await loadSlips(); return slips || []; },
+  slipNos: () => (slips || []).filter(x => !rep.orders.some(r => r.no === x.number)).map(x => x.number),
+  onDone: linkDsp
+}); }
+// ربط الطلب المنجز تلقائياً بتقرير اليوم (وبالتالي بمهام السندات وكشف الحساب)
+async function linkDsp(o, rec) {
+  try {
+    await ensureToday(); if (locked()) { toast('تقرير اليوم مُرسل للمراجعة، لم يُضف الطلب إليه تلقائياً', 'bad'); return; }
+    const failed = rec.status === 'failed', dispatchId = o.day + '|' + o.id;
+    const item = { no: failed ? 'تعثّر-' + String(o.id).slice(-5) : rec.receiptNo, status: failed ? 'failed' : 'done', reason: failed ? rec.reason : '', cash: !failed && rec.collected ? r2(rec.amount) : '', photos: rec.receiptPhotoId ? [rec.receiptPhotoId] : [], dispatchId };
+    const i = rep.orders.findIndex(x => x.dispatchId === dispatchId || (!failed && x.no === item.no)); if (i >= 0) rep.orders[i] = { ...rep.orders[i], ...item }; else rep.orders.push(item);
+    slips = null; await save(); if (tab === 'rep' || tab === 'home') draw();
+  } catch (e) { console.warn(e); }
+}
 // ---------- المهام
 async function loadSlips() { if (slips) return slips; try { const r = await F.getDocs(F.query(col('docs'), F.where('driverUid', '==', S.user.uid))); slips = r.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => d.type === 'delivery' && d.status === 'issued').sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.number).localeCompare(String(a.number))).slice(0, 60); } catch { slips = []; } return slips; }
 async function loadReps() { if (reps) return reps; try { const r = await F.getDocs(F.query(col('driverReports'), F.where('driverUid', '==', S.user.uid))); reps = r.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.date || '').localeCompare(a.date || '')); } catch { reps = []; } const i = reps.findIndex(x => x.date === rep.date); if (i >= 0) reps[i] = { ...rep, id }; else reps.unshift({ ...rep, id }); return reps; }
@@ -1851,8 +1984,8 @@ function taskRow(d, R) {
   return `<div class="dv-ti ${k}" data-task="${esc(d.id)}"><div class="fx"><b>${esc(d.number)}</b><div class="sm mu">${esc(d.partyName || '')} · ${esc(dAr(d.date))}</div></div>${chip}${ic('ch', 14)}</div>`;
 }
 async function home() {
-  const dc = q('#dc'); dc.innerHTML = sumCard() + noteCard() + `<button class="dv-big" id="g1">${ic('sales', 26)}<span class="t"><b>${locked() ? 'عرض تقرير اليوم' : 'أكمل تقرير اليوم'}</b><small>${rep.orders.length ? rep.orders.length + ' طلبية مسجلة' : 'ابدأ بتسجيل طلبات اليوم'}</small></span>${ic('bk', 18)}</button><div class="dv-c"><div class="row"><h3 class="fx" style="margin:0">مهام بانتظار التسليم</h3><a href="#" id="ta" class="sm">الكل ←</a></div><div id="tk" class="mu" style="margin-top:10px">جارٍ التحميل…</div></div>`;
-  q('#g1').onclick = () => { tab = 'rep'; draw(); }; q('#ta').onclick = e => { e.preventDefault(); tab = 'tasks'; draw(); };
+  const dc = q('#dc'); const dsn = DSPN(); dc.innerHTML = sumCard() + noteCard() + (dsn ? `<button class="dv-big" id="gd" style="background:#D92D20">${ic('tr', 26)}<span class="t"><b>لديك ${dsn} طلب جديد</b><small>اضغط للذهاب إلى الطلبات وقبولها</small></span>${ic('bk', 18)}</button>` : '') + `<button class="dv-big" id="g1">${ic('sales', 26)}<span class="t"><b>${locked() ? 'عرض تقرير اليوم' : 'أكمل تقرير اليوم'}</b><small>${rep.orders.length ? rep.orders.length + ' طلبية مسجلة' : 'ابدأ بتسجيل طلبات اليوم'}</small></span>${ic('bk', 18)}</button><div class="dv-c"><div class="row"><h3 class="fx" style="margin:0">مهام بانتظار التسليم</h3><a href="#" id="ta" class="sm">الكل ←</a></div><div id="tk" class="mu" style="margin-top:10px">جارٍ التحميل…</div></div>`;
+  q('#g1').onclick = () => { tab = 'rep'; draw(); }; const gd = q('#gd'); if (gd) gd.onclick = () => { tab = 'orders'; draw(); }; q('#ta').onclick = e => { e.preventDefault(); tab = 'tasks'; draw(); };
   const [L, R] = await Promise.all([loadSlips(), loadReps()]); const el = q('#tk'); if (!el) return;
   const p = L.filter(d => !taskState(d, R)).slice(0, 3); el.innerHTML = p.length ? `<div class="dv-tl">${p.map(d => taskRow(d, R)).join('')}</div>` : 'لا توجد مهام معلّقة. أحسنت!'; bindTasks(L);
 }
@@ -1954,11 +2087,13 @@ async function me() {
   ${salary === null ? '<div class="dv-c mu sm">بيانات الراتب غير متاحة لحسابك حالياً. اسأل المحاسب.</div>' : `<div class="dv-net"><small>صافي الراتب المتبقي</small><b>${money(remn)}</b><small>الراتب ${money(salary)} − سحوبات ${money(tw)} − مخالفات ${money(tv)}${paid ? ' − مدفوع ' + money(paid) : ''}</small></div>
   <div class="dv-c"><div class="dv-kv"><span>الراتب الأساسي</span><b>${money(salary)}</b></div><div class="dv-kv"><span>السحوبات</span><b style="color:var(--bad)">− ${money(tw)}</b></div><div class="dv-kv"><span>المخالفات</span><b style="color:var(--bad)">− ${money(tv)}</b></div><div class="dv-kv"><span>الصافي</span><b>${money(net)}</b></div><div class="dv-kv"><span>المدفوع لك</span><b style="color:var(--ok)">${money(paid)}</b></div><div class="dv-kv"><span>المتبقي</span><b>${money(remn)}</b></div></div>`}
   <button class="btn dv-cta" id="wr">${ic('cash', 20)} طلب سحب من الراتب</button>
+  <button class="btn b2" id="my-pr" style="height:46px">${ic('pr', 18)} طباعة كشف حسابي عن ${esc(mlab)}</button>
   ${myReq.length ? `<div class="dv-c"><h3>طلبات السحب</h3>${myReq.map(r => { const [l, k] = RQ[r.status] || RQ.pending; return `<div class="dv-row"><div class="fx"><b>${money(r.amount)}</b><div class="sm mu">${esc(dAr(r.date))} · ${esc(r.reason || '')}</div>${r.reply ? `<div class="sm" style="color:var(--warn)">رد المحاسب: ${esc(r.reply)}</div>` : ''}</div>${st(k, l)}</div>`; }).join('')}</div>` : ''}
   <div class="dv-c"><h3>السحوبات <span class="pl pi">${money(tw)}</span></h3>${W.map(x => `<div class="dv-kv"><span>${esc(dAr(x.date))} — ${esc(x.reason || '')}</span><b>${money(x.amount)}</b></div>`).join('') || '<div class="mu sm">لا يوجد</div>'}</div>
   <div class="dv-c"><h3>المخالفات <span class="pl pd">${money(tv)}</span></h3>${V.map(x => `<div class="dv-kv"><span>${esc(dAr(x.date))} — ${esc(x.kind || '')}</span><b>${money(x.amount)}</b></div>`).join('') || '<div class="mu sm">لا يوجد</div>'}</div>
   <div class="dv-c"><h3>مركبتي</h3><div class="dv-kv"><span>رقم اللوحة</span><b>${esc(S.member.plate || '—')}</b></div></div>`;
   q('#ep').onclick = () => editProfile(S, () => draw());
+  q('#my-pr').onclick = async () => { const b = q('#my-pr'); b.disabled = true; try { const Rm = (await loadReps()).filter(x => (x.date || '').startsWith(month)); PR.printSheet(S, await DISP.driverStatement(S, { m: { id: S.user.uid, name: S.member.name, phone: S.member.phone, plate: S.member.plate }, roleLabel: 'سائق', month, monthLabel: mlab, salary: salary || 0, W, V, P, R: Rm, ex: Rm.flatMap(x => (x.expenses || []).map(e => ({ ...e, date: x.date }))), title: 'كشف حسابي — ' + S.member.name })); } catch (e) { console.error(e); toast('تعذر تجهيز الكشف', 'bad'); } b.disabled = false; };
   const shift = n => { const dt = new Date(y, mo - 1 + n, 1); acM = monthKey(dt); me(); }; q('#pm').onclick = () => shift(-1); q('#nm').onclick = () => shift(1);
   q('#wr').onclick = () => sheet({
     title: 'طلب سحب من الراتب', submit: 'إرسال الطلب',
