@@ -418,6 +418,16 @@ a.bt:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(0,0,0,.12)}.bt.
 .ps .bg{border:2px solid var(--k);border-radius:10px;padding:10px;text-align:center;font-size:15px;margin:8px 0}.ps .bg b{font-size:20px;margin-inline-start:8px}
 .ps .ft{break-inside:avoid}.ps .tb tr{break-inside:avoid}.ps .tb tr.fl td{height:23px}.ps .tt small{display:block;font-size:9px;line-height:1.2}.ps .sg{table-layout:fixed}.ps .rp{text-align:left;padding:0 12px 5px}
 @media print{.pp.ps:not(.wide){min-height:0;padding-bottom:0}}
+.ps.dn .tb{border-collapse:separate;border-spacing:0;border:1px solid var(--k);border-radius:8px}
+.ps.dn .tb thead th{background:#0C3461;color:#fff;border-width:0;border-inline-start:1px solid #fff;padding:6px 4px}
+.ps.dn .tb tbody tr td{border-width:0 0 1px;border-style:solid;border-color:#DCE3EC;border-inline-start:1px solid var(--k)}
+.ps.dn .tb tbody tr.sm td{border-bottom-width:0;border-top:1px solid var(--k);background:#F2F2F2}
+.ps.dn .tb tr>:first-child{border-inline-start-width:0!important}
+.ps.dn .tb thead th:first-child{border-start-start-radius:7px}.ps.dn .tb thead th:last-child{border-start-end-radius:7px}
+.ps.dn .tb tr.sm td:first-child{border-end-start-radius:7px}.ps.dn .tb tr.sm td:last-child{border-end-end-radius:7px}
+.ps.dn .sg td{padding:12px 10px 22px}
+.ps .ac{border-spacing:0;border:1px solid var(--k);border-radius:8px;margin-bottom:5px}.ps .ac td{text-align:center;padding:4px 6px;border-inline-start:1px solid var(--k)}.ps .ac td:first-child{border:0}.ps .ac small{display:block;font-size:9px;color:#555}.ps .ac span{font-size:11.5px;font-weight:700}
+.ps .pl{padding:5px 12px;font-size:9.5px}.ps .pl b{display:block;text-align:center;font-size:11px;border-bottom:1px solid #ccc;padding-bottom:2px}.ps .pl ul{margin:3px 0;padding-inline-start:16px}
 .ps .vd{border:2px solid #000;border-radius:6px;padding:0 8px;margin-inline-start:6px;font-size:11px}
 /* --- شاشة الدخول --- */
 .au2{position:relative;min-height:100vh;min-height:100dvh;overflow:hidden;background:#14110F;color:#fff;display:flex;flex-direction:column}
@@ -813,7 +823,11 @@ function sheetSp(S, s, o) {
   const rep = sale ? `<div class="rp">مسؤول المبيعات: ${E(sale)}</div>` : '';
   const sgn = sg.length || rep ? `<div class="bx"><table class="sg">${sg.length ? tr(sg) : ''}${dn ? tr(['رقم المستلم', 'السائق', 'أمين المستودع']) : ''}</table>${rep}</div>` : '';
   const bank = (sp.bank || sp.iban1 || sp.iban2) ? `<table class="bk"><tr>${sp.bank ? `<td style="width:30%">${E(sp.bank)}</td>` : ''}${sp.iban1 ? `<td dir="ltr">${E(sp.iban1)}</td>` : ''}${sp.iban2 ? `<td dir="ltr">${E(sp.iban2)}</td>` : ''}</tr></table>` : '';
-  return `<div class="pp ps${s.wide ? ' wide' : ''}">${hdr}${r1}${r2}${r3}${r4}${tb}<div class="ft"><div class="bo">${nt}${tot}</div>${big}${words}${sgn}${bank}${sp.policy ? `<div class="po">${E(sp.policy)}</div>` : ''}</div></div>`;
+  const acc = (a, e, v) => v ? `<td><small>${a} | ${e}</small><span dir="${e === 'Bank' ? 'rtl' : 'ltr'}">${E(v)}</span></td>` : '';
+  const bk = acc('المصرف', 'Bank', String(sp.bank || '').replace(/^حسابنا البنكي لدى\s*/, '')) + acc('رقم الحساب', 'Account No', sp.iban2) + acc('الآيبان', 'IBAN', sp.iban1);
+  const pol = String(sp.policy || '').replace(/^سياسة[^:\n]*:\s*/, '').split(/\n+|\.\s+/).map(x => x.trim().replace(/^•\s*|\.$/g, '')).filter(Boolean);
+  const dnFoot = !dn ? '' : `<div class="bx"><table class="sg"><tr><td>اسم المستلم:</td><td>رقم الهاتف:</td><td>توقيع المستلم:</td></tr></table>${rep}</div>${bk ? `<table class="ac"><tr>${bk}</tr></table>` : ''}${pol.length ? `<div class="bx pl"><b>سياسة الاسترجاع والاستبدال</b><ul>${pol.map(x => `<li>${E(x)}</li>`).join('')}</ul></div>` : ''}`;
+  return `<div class="pp ps${dn ? ' dn' : ''}${s.wide ? ' wide' : ''}">${hdr}${r1}${r2}${r3}${r4}${tb}<div class="ft"><div class="bo">${nt}${tot}</div>${big}${words}${dn ? dnFoot : sgn + bank + (sp.policy ? `<div class="po">${E(sp.policy)}</div>` : '')}</div></div>`;
 }
 function sheet(S, s) {
   const o = { ...(S.org || {}), logo: S.logo ?? S.org?.logo }; if (s._sp || (S.special?.on && SPK[(s.titleEn || '').trim()])) return sheetSp(S, s, o); const c = hex(s.color) || hex(o.brand) || '#C2410C'; const c2 = hex(S.brand2); const kd = ''; const cols = s.table?.cols || [];
