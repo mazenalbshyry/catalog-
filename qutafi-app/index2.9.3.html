@@ -836,16 +836,6 @@ function sheet(S, s) {
   const note = s.notes ? `<div class="pp-nt"><b>ملاحظات</b>${esc(s.notes)}</div>` : '<div></div>';
   return `<div class="pp${s.wide ? ' wide' : ''}" style="--pc:${c}${c2 ? `;--pc2:${c2}` : ''}"${c2 ? ' data-b2="1"' : ''}${kd}>${head(o)}<div class="pp-t"><div><div class="pp-tt">${esc(s.title)}${s.mark ? `<span class="pp-st ${s.mark === 'ملغي' ? 'v' : ''}">${esc(s.mark)}</span>` : ''}</div>${s.no ? `<div class="pp-no">${esc(s.no)}</div>` : ''}${s.sale ? `<div class="pp-sale">Sale · ${esc(s.sale)}</div>` : ''}</div><div class="pp-te" dir="ltr">${esc(s.titleEn || '')}${s.date ? `<div>${esc(s.date)}</div>` : ''}</div></div>${s.boxes?.length ? `<div class="pp-bx">${s.boxes.map(box).join('')}</div>` : ''}${s.big ? `<div class="pp-big"><span>${esc(s.big[0])}</span><b>${esc(s.big[1])}</b></div>` : ''}${tbl}${tot || s.notes ? `<div class="pp-bo">${note}${tot}</div>` : ''}${s.footer ? `<div class="pp-fx">${esc(s.footer)}</div>` : ''}${s.signs?.length ? `<div class="pp-sg">${s.signs.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : ''}</div>`;
 }
-// صفوف فارغة حتى تمتلئ صفحة A4 ويبقى التذييل أسفلها
-function fillA4(el) {
-  el.dataset.f = 1; const tb = el.querySelector('.tb tbody'), sm = tb?.querySelector('tr.sm'); if (!sm) return;
-  const box = document.createElement('div'), c = el.cloneNode(true); box.style.cssText = 'position:absolute;visibility:hidden;left:-9999px;top:0;width:718px';
-  c.style.cssText = 'display:block;width:718px;min-height:0;margin:0;padding:0;box-shadow:none'; box.append(c); document.body.append(box);
-  const b = c.querySelector('.tb tbody'), end = b.querySelector('tr.sm'), row = '<td></td>'.repeat(sm.children.length); let n = 0;
-  while (n < 45) { const r = document.createElement('tr'); r.className = 'fl'; r.innerHTML = row; b.insertBefore(r, end); if (c.offsetHeight > 1015) break; n++; }
-  box.remove(); for (let i = 0; i < n; i++) { const r = document.createElement('tr'); r.className = 'fl'; r.innerHTML = row; tb.insertBefore(r, sm); }
-}
-new MutationObserver(() => document.querySelectorAll('.pp.ps:not(.wide):not([data-f])').forEach(fillA4)).observe(document.documentElement, { childList: true, subtree: true });
 function printSheet(S, s) {
   if (!s._doc) logAct(S, 'print_report', 'طبع: ' + (s.title || 'تقرير'));
   let el = document.getElementById('pr'); if (!el) { el = document.createElement('div'); el.id = 'pr'; document.body.append(el); }
