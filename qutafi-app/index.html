@@ -948,6 +948,14 @@ function importDlg(ctx, type) {
   const S = ctx.S; let parsed = null; const cols = type === 'delivery' ? IMP_COLS.slice(0, 3) : IMP_COLS; const hasP = cols.length > 3;
   modal({ title: 'استيراد بيانات إلى ' + TYPES[type][0], wide: true, submit: 'إضافة', body: `<div class="note sm">يقبل النظام ملف Excel (xlsx) أو CSV بهذه الأعمدة بهذا الترتيب في الصف الأول، ولا يقبل غيرها:</div><div class="card tw" style="margin:8px 0"><table><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr><tr class="mu"><td>مثال: أسمنت 50 كجم</td><td>100</td><td>كيس</td>${hasP ? '<td>18.5</td>' : ''}</tr></table></div><div class="row"><button type="button" class="btn b2 bs" id="imt">تنزيل القالب الجاهز</button><label class="btn b2 bs" for="imf">اختيار الملف</label><input type="file" id="imf" accept=".xlsx,.xls,.csv" hidden></div><div id="imr" class="sm" style="margin-top:10px"></div>`,
     onMount: ov => {
+      const lb = document.createElement('button'); lb.type = 'button'; lb.className = 'btn b2'; lb.textContent = 'الروابط'; q('#imt', ov).after(lb);
+      lb.onclick = async () => {
+        const l = (await all(S, 'links').catch(() => [])).sort((a, b) => (a.order || 0) - (b.order || 0));
+        const m = document.createElement('div'); m.className = 'ov';
+        m.innerHTML = `<div class="md"><div class="row"><h2 class="fx">الروابط</h2><button type="button" class="btn b2 bs" data-c>${ic('x', 16)}</button></div>${l.map((x, i) => `<div class="row" style="margin-top:10px;flex-wrap:wrap"><b class="fx">${esc(x.title || x.name || 'أداة')}</b>${x.text ? `<button type="button" class="btn b2 bs" data-cp="${i}">نسخ النص</button>` : ''}<a class="btn bs" data-en href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">دخول للأداة</a></div>`).join('') || '<p class="mu">لا توجد أدوات مضافة بعد.</p>'}</div>`;
+        document.body.append(m);
+        m.onclick = e => { const c = e.target.closest('[data-cp]'); if (c) return copyTxt(l[c.dataset.cp].text); if (e.target === m || e.target.closest('[data-c]')) return m.remove(); if (e.target.closest('[data-en]')) setTimeout(() => m.remove(), 100); };
+      };
       const out = q('#imr', ov), bad = m => { parsed = null; out.innerHTML = `<div class="err">${m}</div>`; };
       q('#imt', ov).onclick = async () => { try { const X = await loadX(); const ws = X.utils.aoa_to_sheet([cols]); ws['!cols'] = [{ wch: 34 }, { wch: 10 }, { wch: 12 }, { wch: 14 }]; const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'البنود'); X.writeFile(wb, 'قالب-استيراد-البنود.xlsx'); } catch (e) { toast(e.message || 'تعذر إنشاء القالب', 'bad'); } };
       q('#imf', ov).onchange = async e => { const f = e.target.files[0]; if (!f) return; out.textContent = 'جارٍ قراءة الملف…';
@@ -973,7 +981,7 @@ async function list(ctx, type) {
   const S = ctx.S; const [docsAll, members] = await Promise.all([all(S, 'docs'), all(S, 'members')]);
   let rows = docsAll.filter(d => d.type === type); const isGhost = d => !d.status || (d.status === 'draft' && !d.partyId && !(d.items || []).some(i => i && i.name)); const ghosts = rows.filter(isGhost);
   ctx.ghFn = async () => { if (!(await confirmBox('حذف ' + ghosts.length + ' مسودة فارغة نهائياً؟'))) return; for (const g of ghosts) await F.deleteDoc(D(ctx.S, 'docs', g.id)); toast('تم الحذف', 'ok'); ctx.draw(); };
-  ctx.impFn = () => importDlg(ctx, type); if (!window.__ghL) { window.__ghL = 1; document.addEventListener('click', e => { if (e.target.closest('#gh') && ctx.ghFn) ctx.ghFn(); if (e.target.closest('#docimp') && ctx.impFn) ctx.impFn(); }); } const T = TYPES[type]; const invLike = type === 'invoice' || type === 'purchase', quote = type === 'quote';
+  ctx.impFn = window.__impFn = () => importDlg(ctx, type); window.__ghFn = null; if (!window.__ghL) { window.__ghL = 1; document.addEventListener('click', e => { if (e.target.closest('#gh') && ctx.ghFn) ctx.ghFn(); if (e.target.closest('#docimp') && window.__impFn) window.__impFn(); }); } const T = TYPES[type]; const invLike = type === 'invoice' || type === 'purchase', quote = type === 'quote';
   let term = sessionStorage.q || ''; sessionStorage.q = ''; let tab = 'all', who = '';
   const tabs = quote ? [['all', 'الكل'], ['draft', 'مسودات'], ['pending', 'لم تُحوَّل'], ['converted', 'تم تحويلها'], ['void', 'ملغاة']] : invLike ? [['all', 'الكل'], ['draft', 'مسودات'], ['unpaid', 'غير مدفوعة'], ['partial', 'مدفوعة جزئياً'], ['paid', 'مدفوعة'], ['void', 'ملغاة']] : [['all', 'الكل'], ['draft', 'مسودات'], ['issued', 'صادرة'], ['void', 'ملغاة']];
   const owner = d => d.salesRepId || d.createdBy || '';
